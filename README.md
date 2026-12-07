@@ -52,6 +52,18 @@ Sin servicio de formularios, el botón abre el correo con la consulta redactada.
 
 El formulario envía también de dónde llegó la visita: la página de entrada, la web de origen y los parámetros `utm_*` del enlace. Para saber qué vídeo trae cada consulta, usa en cada vídeo un enlace como `https://dominio/?utm_source=tiktok&utm_campaign=cinematica`.
 
+### Publicación
+
+La web se publica en GitHub Pages, en https://robot-logic.github.io. Cada push a `main` la compila y la publica con el workflow [.github/workflows/deploy.yml](.github/workflows/deploy.yml). El progreso se puede seguir en la pestaña *Actions* del repositorio.
+
+En GitHub no se usa `.env`. Las variables de la tabla anterior se definen en *Settings* → *Secrets and variables* → *Actions* → *Variables*. Si no hay `SITE_URL`, el workflow usa `https://robot-logic.github.io`.
+
+Para usar un dominio propio:
+
+1. Escríbelo en *Settings* → *Pages* → *Custom domain*.
+2. Configura las DNS como indica GitHub.
+3. Cambia la variable `SITE_URL` por la nueva dirección.
+
 ### Dónde se cambia cada cosa
 
 | Si quieres cambiar… | Edita… |
