@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.astro/
+.env
+.env.*
+!.env.example
+.toolchain/
+
+# Documentación interna (mercado, competencia, estado): se guarda fuera del repo público.
+# Solo se publica la referencia del logo.
+/docs/*
+!/docs/referencias-visuales/
+/docs/referencias-visuales/*
+!/docs/referencias-visuales/logo-robot-logic.png

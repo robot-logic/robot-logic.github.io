@@ -1,0 +1,31 @@
+---
+import SiteLayout from '../layouts/SiteLayout.astro';
+import LegalField from '../components/LegalField.astro';
+import { legal, legalPending, site } from '../content/site';
+---
+<SiteLayout title="Política de privacidad" description="Cómo trata Robot.logic los datos que envías desde el formulario de contacto.">
+  <section class="page-hero">
+    <div class="wrap page-intro">
+      <p class="chapter"><span>§</span> Información legal</p>
+      <h1>Política de privacidad</h1>
+      {legalPending && <p class="pending">Faltan datos del titular en src/content/site.ts (legal) o el correo de contacto. Completarlos antes de publicar y revisar el texto con el servicio de formularios elegido.</p>}
+    </div>
+  </section>
+  <article class="wrap prose">
+    <h2>Responsable</h2>
+    <p><LegalField value={legal.holder} label="nombre o razón social" />, con NIF <LegalField value={legal.taxId} label="NIF o CIF" /> y domicilio en <LegalField value={legal.address} label="domicilio" />. Contacto: <LegalField value={site.contactEmail} label="correo de contacto" />.</p>
+    <h2>Qué datos tratamos y para qué</h2>
+    <p>Los que nos envías desde el formulario de contacto (nombre, correo, empresa y mensaje) y, si lo indicas, cómo nos has conocido. Los usamos solo para responder a tu consulta y, si nos lo pides, preparar una propuesta.</p>
+    <p>El formulario también envía de qué página llegaste y la campaña del enlace que seguiste, si la había. Este dato se guarda en tu navegador solo durante la visita y nos llega únicamente si envías el formulario. Nos ayuda a saber qué vídeos y canales generan consultas.</p>
+    <h2>Base legal</h2>
+    <p>La aplicación de medidas precontractuales a petición tuya (artículo 6.1.b del Reglamento General de Protección de Datos) cuando nos pides información sobre un proyecto.</p>
+    <h2>Cuánto tiempo los guardamos</h2>
+    <p>Mientras dure la conversación y, si llega a haber un encargo, durante el tiempo que exijan las obligaciones legales.</p>
+    <h2>Quién más los ve</h2>
+    <p>No cedemos tus datos a terceros. El envío del formulario pasa por un proveedor que actúa como encargado del tratamiento y la web se aloja en un proveedor de alojamiento.</p>
+    <h2>Tus derechos</h2>
+    <p>Puedes pedir acceso, rectificación, supresión, oposición, limitación y portabilidad escribiendo a <LegalField value={site.contactEmail} label="correo de contacto" />. Si crees que no hemos atendido bien tu solicitud, puedes reclamar ante la <a href="https://www.aepd.es/" rel="noopener" target="_blank">Agencia Española de Protección de Datos</a>.</p>
+    <h2>Cookies</h2>
+    <p>Esta web no usa cookies de análisis ni de publicidad.</p>
+  </article>
+</SiteLayout>

@@ -1,0 +1,164 @@
+---
+// Un proceso manual frente al mismo proceso con una herramienta a medida. Dos estados de un mismo
+// diagrama, con una composición horizontal (escritorio) y otra vertical (móvil).
+type Point = [number, number];
+interface Layout {
+  key: 'wide' | 'tall';
+  viewBox: string;
+  pill: { w: number; h: number };
+  sources: Point[]; // esquina superior izquierda de cada canal
+  outputs: Point[]; // esquina superior izquierda de cada resultado
+  outW: number;
+  node: Point; // esquina superior izquierda del nodo central (164 × 108)
+  messy: string[];
+  clean: string[];
+  badges: { text: string; tone: 'warn' | 'stop'; at: Point; w: number }[];
+  okAt: (output: Point) => Point;
+  font: number;
+}
+const sourceLabels = ['Correo', 'WhatsApp', 'Excel', 'Teléfono', 'Web'];
+const outputLabels = ['Pedido', 'Factura', 'Aviso al cliente'];
+
+const wideSources: Point[] = [60, 140, 220, 300, 380].map(y => [40, y - 22]);
+const wideOutputs: Point[] = [110, 220, 330].map(y => [748, y - 22]);
+const tallSources: Point[] = [[8, 20], [140, 20], [272, 20], [74, 76], [206, 76]];
+const tallOutputs: Point[] = [[8, 520], [140, 520], [272, 520]];
+
+const layouts: Layout[] = [
+  {
+    key: 'wide',
+    viewBox: '0 0 960 440',
+    pill: { w: 172, h: 44 },
+    sources: wideSources,
+    outputs: wideOutputs,
+    outW: 152,
+    node: [398, 166],
+    messy: [
+      'M212 60 C 300 60, 290 290, 398 206', 'M212 140 C 330 150, 250 10, 398 214', 'M212 220 C 280 220, 320 360, 398 222',
+      'M212 300 C 300 300, 270 120, 398 230', 'M212 380 C 330 380, 300 250, 398 238',
+      'M562 200 C 640 60, 660 360, 748 110', 'M562 222 C 700 330, 610 90, 748 220', 'M562 240 C 620 420, 700 260, 748 330',
+    ],
+    clean: [
+      ...[60, 140, 220, 300, 380].map(y => `M212 ${y} C 320 ${y}, 290 220, 398 220`),
+      ...[110, 220, 330].map(y => `M562 220 C 660 220, 650 ${y}, 748 ${y}`),
+    ],
+    badges: [
+      { text: '⚠ dato repetido', tone: 'warn', at: [262, 96], w: 148 },
+      { text: '⚠ ¿quién lo vio?', tone: 'warn', at: [586, 252], w: 148 },
+      { text: '✕ sale con error', tone: 'stop', at: [770, 368], w: 150 },
+    ],
+    okAt: ([x, y]) => [x + 160, y + 7],
+    font: 17,
+  },
+  {
+    key: 'tall',
+    viewBox: '0 0 400 620',
+    pill: { w: 120, h: 40 },
+    sources: tallSources,
+    outputs: tallOutputs,
+    outW: 120,
+    node: [118, 250],
+    messy: [
+      'M68 60 C 68 160, 260 120, 190 250', 'M200 60 C 200 140, 100 170, 205 250', 'M332 60 C 332 200, 150 150, 212 250',
+      'M134 116 C 134 200, 280 190, 196 250', 'M266 116 C 266 190, 120 220, 200 250',
+      'M190 358 C 120 430, 260 440, 68 520', 'M205 358 C 300 420, 100 440, 200 520', 'M212 358 C 160 470, 380 430, 332 520',
+    ],
+    clean: [
+      ...tallSources.map(([x, y]) => `M${x + 60} ${y + 40} C ${x + 60} ${y + 120}, 200 170, 200 250`),
+      ...tallOutputs.map(([x, y]) => `M200 358 C 200 440, ${x + 60} 440, ${x + 60} ${y}`),
+    ],
+    badges: [
+      { text: '⚠ dato repetido', tone: 'warn', at: [232, 170], w: 156 },
+      { text: '⚠ ¿quién lo vio?', tone: 'warn', at: [12, 424], w: 160 },
+      { text: '✕ sale con error', tone: 'stop', at: [232, 576], w: 160 },
+    ],
+    okAt: ([x, y]) => [x + 98, y - 12],
+    font: 16,
+  },
+];
+---
+<div class="flow" data-state="before">
+  <div class="flow-toggle" role="group" aria-label="Estado del proceso">
+    <button type="button" data-flow="before" aria-pressed="true">Antes</button>
+    <button type="button" data-flow="after" aria-pressed="false">Con Robot.logic</button>
+  </div>
+  <div class="flow-canvas">
+    {layouts.map(layout => {
+      const [nx, ny] = layout.node;
+      const cx = nx + 82;
+      return (
+        <svg class={`flow-svg flow-svg-${layout.key}`} viewBox={layout.viewBox} role="img" aria-labelledby={`flow-desc-${layout.key}`}>
+          <desc id={`flow-desc-${layout.key}`}>Cinco canales de entrada (correo, WhatsApp, Excel, teléfono y web) y tres resultados (pedido, factura y aviso al cliente). Antes, una persona copia los datos a mano entre ellos. Con Robot.logic, los datos entran una vez en una app que genera los resultados.</desc>
+
+          <g class="flow-before">
+            {layout.messy.map(d => <path class="flow-messy" d={d} />)}
+            <rect class="flow-node flow-node-warn" x={nx} y={ny} width="164" height="108" rx="14" />
+            <circle class="flow-person" cx={cx} cy={ny + 36} r="13" />
+            <path class="flow-person" d={`M${cx - 24} ${ny + 80} q24 -30 48 0`} />
+            <text class="flow-label" x={cx} y={ny + 134} text-anchor="middle">copiando a mano</text>
+            {layout.badges.map(badge => (
+              <g class={`flow-badge flow-badge-${badge.tone}`} transform={`translate(${badge.at[0]} ${badge.at[1]})`}>
+                <rect width={badge.w} height="30" rx="15" /><text x={badge.w / 2} y="20" text-anchor="middle">{badge.text}</text>
+              </g>
+            ))}
+          </g>
+
+          <g class="flow-after">
+            {layout.clean.map(d => <path class="flow-clean" d={d} />)}
+            <rect class="flow-node flow-node-ok" x={nx} y={ny} width="164" height="108" rx="14" />
+            <g transform={`translate(${cx - 24} ${ny + 12}) scale(.17)`}>
+              <circle class="flow-app-shell" cx="140" cy="22" r="22" />
+              <rect class="flow-app-shell" x="135" y="36" width="10" height="64" />
+              <rect class="flow-app-shell" y="96" width="278" height="196" rx="64" />
+              <rect class="flow-app-visor" x="38" y="154" width="201" height="76" rx="38" />
+              <circle class="flow-app-dot" cx="199" cy="191.5" r="24" />
+            </g>
+            <text class="flow-app-title" x={cx} y={ny + 86} text-anchor="middle">vuestra app</text>
+            <text class="flow-label flow-label-ok" x={cx} y={ny + 134} text-anchor="middle">un solo sitio, con registro</text>
+            {layout.outputs.map(output => {
+              const [bx, by] = layout.okAt(output);
+              return <g class="flow-badge flow-badge-ok" transform={`translate(${bx} ${by})`}><circle cx="15" cy="15" r="15" /><text x="15" y="20" text-anchor="middle">✓</text></g>;
+            })}
+          </g>
+
+          {layout.sources.map(([x, y], i) => (
+            <g class="flow-pill" transform={`translate(${x} ${y})`}>
+              <rect width={layout.pill.w} height={layout.pill.h} rx={layout.pill.h / 2} />
+              <circle cx="20" cy={layout.pill.h / 2} r="5" />
+              <text x="34" y={layout.pill.h / 2 + 6} style={`font-size: ${layout.font}px`}>{sourceLabels[i]}</text>
+            </g>
+          ))}
+          {layout.outputs.map(([x, y], i) => (
+            <g class="flow-pill flow-pill-out" transform={`translate(${x} ${y})`}>
+              <rect width={layout.outW} height={layout.pill.h} rx="10" />
+              <text x={layout.key === 'wide' ? 18 : layout.outW / 2} y={layout.pill.h / 2 + 6} text-anchor={layout.key === 'wide' ? 'start' : 'middle'} style={`font-size: ${i === 2 && layout.key === 'tall' ? 13 : layout.font}px`}>{outputLabels[i]}</text>
+            </g>
+          ))}
+        </svg>
+      );
+    })}
+  </div>
+  <p class="flow-caption" aria-live="polite">
+    <span class="flow-caption-before">Cada canal se revisa por separado y alguien pasa los datos a otra herramienta. Se pierden horas y aparecen errores.</span>
+    <span class="flow-caption-after">Los datos entran una vez, la app los ordena y avisa a quien toca. El equipo revisa en lugar de copiar.</span>
+  </p>
+</div>
+
+<script>
+  document.querySelectorAll<HTMLElement>('.flow').forEach(flow => {
+    const buttons = [...flow.querySelectorAll<HTMLButtonElement>('[data-flow]')];
+    let touched = false;
+    const show = (state: string) => {
+      flow.dataset.state = state;
+      buttons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.flow === state)));
+    };
+    buttons.forEach(button => button.addEventListener('click', () => { touched = true; show(button.dataset.flow || 'before'); }));
+    // La primera vez que el diagrama entra en pantalla, pasa solo al estado «después».
+    const observer = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      observer.disconnect();
+      setTimeout(() => { if (!touched) show('after'); }, 2600);
+    }, { threshold: 0.5 });
+    observer.observe(flow);
+  });
+</script>

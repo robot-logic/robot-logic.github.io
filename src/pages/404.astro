@@ -1,0 +1,15 @@
+---
+import SiteLayout from '../layouts/SiteLayout.astro';
+import LogoMark from '../components/LogoMark.astro';
+---
+<SiteLayout title="Página no encontrada">
+  <section class="page-hero blueprint">
+    <div class="wrap not-found">
+      <LogoMark />
+      <p class="chapter"><span>404</span> Ruta no encontrada</p>
+      <h1>Este robot <em>se ha perdido.</em></h1>
+      <p>La página que buscas no existe o ha cambiado de sitio.</p>
+      <a class="button button-primary" href="/">Volver a inicio <span aria-hidden="true">↗</span></a>
+    </div>
+  </section>
+</SiteLayout>

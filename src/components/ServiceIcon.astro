@@ -1,0 +1,34 @@
+---
+import type { ServiceIcon } from '../content/site';
+interface Props { icon: ServiceIcon; class?: string }
+const { icon, class: className } = Astro.props;
+---
+<svg class:list={['service-icon', className]} viewBox="0 0 64 64" aria-hidden="true">
+  {icon === 'app' && (
+    <>
+      <rect x="6" y="10" width="52" height="40" rx="7" />
+      <path d="M6 20 H58" />
+      <circle class="fill" cx="12" cy="15" r="1.8" />
+      <rect class="accent" x="14" y="28" width="14" height="14" rx="3" />
+      <path class="accent" d="M28 35 H36 M36 30 V40" />
+      <rect x="36" y="27" width="14" height="16" rx="3" />
+      <path d="M22 56 H42" />
+    </>
+  )}
+  {icon === 'claude' && (
+    <>
+      <rect x="8" y="12" width="48" height="34" rx="9" />
+      <path d="M22 46 L18 56 L32 46" />
+      <path class="accent" d="M32 19 V39 M22 24 L42 34 M42 24 L22 34" />
+    </>
+  )}
+  {icon === 'growth' && (
+    <>
+      <path d="M8 54 H58 M8 54 V8" />
+      <rect x="15" y="38" width="8" height="16" rx="2" />
+      <rect x="29" y="30" width="8" height="24" rx="2" />
+      <rect x="43" y="20" width="8" height="34" rx="2" />
+      <path class="accent" d="M14 30 L30 18 L38 24 L54 10 M46 10 H54 V18" />
+    </>
+  )}
+</svg>

@@ -1,0 +1,145 @@
+---
+import '@fontsource-variable/inter';
+import '@fontsource-variable/outfit';
+import '@fontsource-variable/jetbrains-mono';
+import '../styles/global.css';
+import Logo from '../components/Logo.astro';
+import { site, social } from '../content/site';
+
+interface Props {
+  title?: string;
+  description?: string;
+}
+const { title, description = site.description } = Astro.props;
+const pageTitle = title ? `${title} | ${site.name}` : `${site.name} · Software a medida para pymes`;
+const path = Astro.url.pathname;
+const canonical = Astro.site ? new URL(path, Astro.site).href : undefined;
+const ogImage = Astro.site ? new URL('/og.png', Astro.site).href : '/og.png';
+const links = [
+  { href: '/servicios/', label: 'Servicios' },
+  { href: '/proyectos/', label: 'Proyectos' },
+  { href: '/estudio/', label: 'Estudio' },
+];
+const year = new Date().getFullYear();
+---
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{pageTitle}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#010520" />
+    {canonical && <link rel="canonical" href={canonical} />}
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="es_ES" />
+    <meta property="og:site_name" content={site.name} />
+    <meta property="og:title" content={pageTitle} />
+    <meta property="og:description" content={description} />
+    {canonical && <meta property="og:url" content={canonical} />}
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Logo de Robot.logic: una cabeza de robot con un visor cian" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    {Astro.site && <link rel="sitemap" href="/sitemap-index.xml" />}
+    <script is:inline>document.documentElement.classList.add('js');</script>
+  </head>
+  <body>
+    <a class="skip" href="#contenido">Saltar al contenido</a>
+    <header class="site-header">
+      <div class="wrap header-inner">
+        <Logo />
+        <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="menu">
+          <span class="visually-hidden">Menú</span><span class="menu-bars" aria-hidden="true"></span>
+        </button>
+        <div class="menu" id="menu">
+          <nav aria-label="Principal">
+            {links.map(({ href, label }) => <a href={href} aria-current={path.startsWith(href) ? 'page' : undefined}>{label}</a>)}
+          </nav>
+          <a class="button button-primary header-contact" href="/contacto/" aria-current={path.startsWith('/contacto/') ? 'page' : undefined}>Hablemos <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+    </header>
+    <main id="contenido"><slot /></main>
+    <footer class="footer">
+      <div class="wrap">
+        <div class="footer-top">
+          <div>
+            <Logo class="footer-logo" />
+            <p class="footer-motto">{site.motto}</p>
+          </div>
+          <nav class="footer-nav" aria-label="Pie de página">
+            <a href="/servicios/">Servicios</a>
+            <a href="/proyectos/">Proyectos</a>
+            <a href="/estudio/">Estudio</a>
+            <a href="/contacto/">Contacto</a>
+            {social.map(item => <a href={item.url} rel="me noopener" target="_blank">{item.label} ↗</a>)}
+          </nav>
+        </div>
+        <div class="footer-bottom">
+          <span>© {year} {site.name}</span>
+          <a href="/aviso-legal/">Aviso legal</a>
+          <a href="/privacidad/">Privacidad</a>
+          {site.contactEmail && <a href={`mailto:${site.contactEmail}`}>{site.contactEmail}</a>}
+        </div>
+      </div>
+    </footer>
+
+    <script>
+      // Origen de la visita (fuente y campaña de los enlaces de cada vídeo). Se guarda solo durante
+      // la sesión y viaja únicamente si la persona envía el formulario de contacto.
+      const params = new URLSearchParams(location.search);
+      const utm = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content'].filter(key => params.get(key));
+      const referrer = document.referrer && new URL(document.referrer).host !== location.host ? document.referrer : '';
+      if (utm.length || !sessionStorage.getItem('rl-origen')) {
+        const origin: Record<string, string> = { entrada: location.pathname, referer: referrer };
+        utm.forEach(key => { origin[key] = params.get(key) || ''; });
+        try { sessionStorage.setItem('rl-origen', JSON.stringify(origin)); } catch { /* almacenamiento bloqueado */ }
+      }
+
+      // Cabecera compacta al hacer scroll y menú en móvil.
+      const header = document.querySelector<HTMLElement>('.site-header');
+      const toggle = document.querySelector<HTMLButtonElement>('.menu-toggle');
+      const onScroll = () => header?.classList.toggle('is-scrolled', scrollY > 12);
+      onScroll();
+      addEventListener('scroll', onScroll, { passive: true });
+      toggle?.addEventListener('click', () => {
+        const open = toggle.getAttribute('aria-expanded') !== 'true';
+        toggle.setAttribute('aria-expanded', String(open));
+        header?.classList.toggle('is-open', open);
+      });
+
+      // Aparición al entrar en pantalla.
+      const revealed = document.querySelectorAll('[data-reveal]');
+      const io = new IntersectionObserver(entries => entries.forEach(entry => {
+        if (!entry.isIntersecting) return;
+        entry.target.classList.add('is-visible');
+        io.unobserve(entry.target);
+      }), { rootMargin: '0px 0px -8% 0px' });
+      revealed.forEach(element => io.observe(element));
+
+      // Contadores de las cifras.
+      document.querySelectorAll<HTMLElement>('[data-count]').forEach(element => {
+        const target = Number(element.dataset.count);
+        const prefix = element.dataset.prefix || '';
+        if (!target || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        const format = (n: number) => prefix + String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+        const counter = new IntersectionObserver(([entry]) => {
+          if (!entry.isIntersecting) return;
+          counter.disconnect();
+          const start = performance.now();
+          const tick = (now: number) => {
+            const p = Math.min(1, (now - start) / 1400);
+            element.textContent = format(target * (1 - Math.pow(1 - p, 3)));
+            if (p < 1) requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        });
+        counter.observe(element);
+      });
+    </script>
+  </body>
+</html>

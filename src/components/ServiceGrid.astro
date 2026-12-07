@@ -1,0 +1,21 @@
+---
+import { services, serviceUrl } from '../content/site';
+import ServiceIcon from './ServiceIcon.astro';
+interface Props { heading?: 'h2' | 'h3' }
+const { heading: Heading = 'h2' } = Astro.props;
+---
+<div class="service-grid">
+  {services.map((service, index) => (
+    <a class="service-card" href={serviceUrl(service.slug)} data-reveal style={`--delay: ${index * 90}ms`}>
+      <span class="card-corners" aria-hidden="true"></span>
+      <div class="service-card-top">
+        <ServiceIcon icon={service.icon} />
+        <span class="mono-label">0{index + 1}</span>
+      </div>
+      <Heading>{service.title}</Heading>
+      <p>{service.summary}</p>
+      <ul class="tags" aria-label="Incluye">{service.tags.map(tag => <li>{tag}</li>)}</ul>
+      <span class="text-link">Ver servicio <span aria-hidden="true">→</span></span>
+    </a>
+  ))}
+</div>

@@ -1,0 +1,36 @@
+---
+import SiteLayout from '../../layouts/SiteLayout.astro';
+import EditorDemo from '../../components/EditorDemo.astro';
+import ContactCallout from '../../components/ContactCallout.astro';
+import { projects, services, serviceUrl } from '../../content/site';
+export function getStaticPaths() {
+  return projects.map(project => ({ params: { slug: project.slug }, props: { project } }));
+}
+const { project } = Astro.props;
+const service = services.find(item => item.slug === project.service);
+---
+<SiteLayout title={project.title} description={project.description}>
+  <section class="page-hero blueprint">
+    <div class="wrap case-intro">
+      <div class="page-intro">
+        <a class="back" href="/proyectos/">← Proyectos</a>
+        <p class="chip"><span class="chip-dot" style="background: var(--amber)"></span> {project.status}</p>
+        <h1 style="margin-top: 1.4rem">{project.title}</h1>
+        <p>{project.description}</p>
+        <dl class="spec">
+          <div><dt>Tipo</dt><dd>{project.kind}</dd></div>
+          <div><dt>Servicio</dt><dd>{service && <a href={serviceUrl(service.slug)}>{service.title}</a>}</dd></div>
+          <div><dt>Estado</dt><dd><span class="status-dot"></span>{project.status}</dd></div>
+        </dl>
+      </div>
+      {project.demo === 'editor' && <EditorDemo />}
+    </div>
+  </section>
+  <section class="section">
+    <div class="wrap details-grid">
+      <article class="detail-card" data-reveal><p class="mono-label">01 · El encargo</p><h2>Qué hacía falta</h2><p>{project.brief}</p></article>
+      <article class="detail-card" data-reveal style="--delay: 120ms"><p class="mono-label">02 · Estado</p><h2>Dónde estamos</h2><p>{project.progress}</p></article>
+    </div>
+  </section>
+  <div class="wrap section-tight"><ContactCallout topic={project.title} title="¿Tenéis un proceso parecido?" /></div>
+</SiteLayout>

@@ -1,0 +1,48 @@
+---
+import SiteLayout from '../../layouts/SiteLayout.astro';
+import ContactCallout from '../../components/ContactCallout.astro';
+import ServiceIcon from '../../components/ServiceIcon.astro';
+import { services, projects, projectUrl } from '../../content/site';
+export function getStaticPaths() {
+  return services.map((service, index) => ({ params: { slug: service.slug }, props: { service, index } }));
+}
+const { service, index } = Astro.props;
+const related = projects.filter(project => project.service === service.slug);
+---
+<SiteLayout title={service.title} description={service.summary}>
+  <section class="page-hero blueprint">
+    <div class="wrap page-hero-grid">
+      <div class="page-intro">
+        <a class="back" href="/servicios/">← Servicios</a>
+        <p class="chapter"><span>{index + 1}</span> {service.title}</p>
+        <h1>{service.headline}</h1>
+        <p>{service.summary}</p>
+        <ul class="tags" aria-label="Incluye" style="margin-top: 1.6rem">{service.tags.map(tag => <li>{tag}</li>)}</ul>
+      </div>
+      <ServiceIcon icon={service.icon} class="page-hero-icon" />
+    </div>
+  </section>
+  <section class="section">
+    <div class="wrap details-grid">
+      <article class="detail-card" data-reveal>
+        <p class="mono-label">Cuándo tiene sentido</p>
+        <h2>Os suena esto</h2>
+        <ul class="check-list">{service.situations.map(item => <li>{item}</li>)}</ul>
+      </article>
+      <article class="detail-card" data-reveal style="--delay: 120ms">
+        <p class="mono-label">Qué podemos preparar</p>
+        <h2>Lo que os llevaríais</h2>
+        <ul class="check-list">{service.deliverables.map(item => <li>{item}</li>)}</ul>
+      </article>
+    </div>
+  </section>
+  <section class="wrap section-tight">
+    {related.map(project => (
+      <a class="related-card" href={projectUrl(project.slug)}>
+        <span><span class="mono-label">Proyecto relacionado · {project.status}</span><strong>{project.title}</strong></span>
+        <span class="text-link">Ver el caso <span aria-hidden="true">→</span></span>
+      </a>
+    ))}
+    <ContactCallout topic={service.title} />
+  </section>
+</SiteLayout>

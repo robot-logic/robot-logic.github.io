@@ -1,0 +1,9 @@
+---
+import LogoMark from './LogoMark.astro';
+interface Props { class?: string }
+const { class: className } = Astro.props;
+---
+<a class:list={['logo', className]} href="/" aria-label="Robot.logic, inicio">
+  <LogoMark />
+  <span class="logo-word" aria-hidden="true">Robot.<span>logic</span></span>
+</a>

@@ -1,0 +1,17 @@
+---
+// Cabeza del logo de Robot.logic, redibujada en vectorial a partir del logo de referencia
+// (docs/referencias-visuales/logo-robot-logic.png). Los colores salen de variables CSS para que
+// funcione sobre fondo oscuro y sobre cian.
+interface Props { class?: string; dot?: 'left' | 'right'; title?: string }
+const { class: className, dot = 'right', title } = Astro.props;
+const dotX = dot === 'right' ? 199 : 79;
+const lineX = dot === 'right' ? 67 : 79;
+---
+<svg class:list={['logo-mark', className]} viewBox="0 0 278 292" role={title ? 'img' : undefined} aria-label={title} aria-hidden={title ? undefined : 'true'}>
+  <circle class="logo-mark-shell" cx="140" cy="22" r="22" />
+  <rect class="logo-mark-shell" x="135" y="36" width="10" height="64" rx="3" />
+  <rect class="logo-mark-shell" x="0" y="96" width="278" height="196" rx="64" />
+  <rect class="logo-mark-visor" x="38" y="154" width="201" height="76" rx="38" />
+  <rect class="logo-mark-line" x={lineX} y="188" width="132" height="7" rx="3.5" />
+  <circle class="logo-mark-dot" cx={dotX} cy="191.5" r="21.5" />
+</svg>

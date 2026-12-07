@@ -1,0 +1,14 @@
+---
+import { contactUrl } from '../content/site';
+import LogoMark from './LogoMark.astro';
+interface Props { topic?: string; title?: string }
+const { topic, title = '¿Qué tarea os gustaría que hiciera un robot?' } = Astro.props;
+---
+<section class="callout" data-reveal>
+  <LogoMark class="callout-mark" dot="left" />
+  <div class="callout-copy">
+    <h2>{title}</h2>
+    <p>Cuéntanos cómo lo hacéis hoy y qué debería cambiar. Con eso basta para empezar.</p>
+  </div>
+  <a class="button button-dark" href={topic ? contactUrl(topic) : '/contacto/'}>Cuéntanos tu proyecto <span aria-hidden="true">↗</span></a>
+</section>

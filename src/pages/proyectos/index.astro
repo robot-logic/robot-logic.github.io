@@ -1,0 +1,30 @@
+---
+import SiteLayout from '../../layouts/SiteLayout.astro';
+import ContactCallout from '../../components/ContactCallout.astro';
+import { projects, projectUrl } from '../../content/site';
+---
+<SiteLayout title="Proyectos" description="Trabajo de Robot.logic: qué estamos construyendo y para qué.">
+  <section class="page-hero blueprint">
+    <div class="wrap page-intro">
+      <p class="chapter"><span>→</span> Proyectos</p>
+      <h1>Trabajo <em>del estudio.</em></h1>
+      <p>Qué estamos construyendo y para qué. Cada caso cuenta la necesidad real, el estado actual y lo que se podrá medir tras la entrega.</p>
+    </div>
+  </section>
+  <section class="section">
+    <div class="wrap projects-list">
+      {projects.map(project => (
+        <a class="project-card" href={projectUrl(project.slug)} data-reveal>
+          <img src="/media/editor-demo.webp" alt="" width="1120" height="630" loading="lazy" />
+          <div class="project-card-body">
+            <span class="mono-label"><span class="status-dot"></span>{project.status} · {project.kind}</span>
+            <h2>{project.title}</h2>
+            <p>{project.description}</p>
+            <span class="text-link">Ver el caso <span aria-hidden="true">→</span></span>
+          </div>
+        </a>
+      ))}
+    </div>
+  </section>
+  <div class="wrap section-tight"><ContactCallout title="¿El próximo caso es el vuestro?" /></div>
+</SiteLayout>

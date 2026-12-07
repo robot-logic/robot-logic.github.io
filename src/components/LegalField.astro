@@ -1,0 +1,6 @@
+---
+// Muestra un dato del titular o, si falta, un hueco marcado para rellenarlo antes de publicar.
+interface Props { value: string; label: string }
+const { value, label } = Astro.props;
+---
+{value ? value : <span class="blank">[{label}]</span>}

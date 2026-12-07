@@ -1,0 +1,47 @@
+---
+import SiteLayout from '../layouts/SiteLayout.astro';
+import ContactCallout from '../components/ContactCallout.astro';
+import LogoMark from '../components/LogoMark.astro';
+import { steps, team } from '../content/site';
+---
+<SiteLayout title="Estudio" description="Robot.logic son dos hermanos que unen desarrollo de software e ingeniería para construir herramientas de trabajo a medida.">
+  <section class="page-hero blueprint">
+    <div class="wrap page-intro">
+      <p class="chapter"><span>→</span> El estudio</p>
+      <h1>Somos <em>Robot.logic.</em></h1>
+      <p>Dos hermanos que unen desarrollo de software e ingeniería para construir herramientas de trabajo a medida. En el canal explicamos cómo piensan los robots; en el estudio aplicamos esa misma lógica a vuestros procesos.</p>
+    </div>
+  </section>
+  <section class="section">
+    <div class="wrap team-grid" style="max-width: 900px">
+      {team.map((member, index) => (
+        <article class="team-card" data-reveal style={`--delay: ${index * 120}ms`}>
+          <LogoMark class="team-avatar" dot={member.dot} />
+          <h2 style="font-size: 1.6rem">{member.name || member.role}</h2>
+          {member.name && <p class="mono-label">{member.role}</p>}
+          <p>{member.text}</p>
+        </article>
+      ))}
+    </div>
+  </section>
+  <section class="section section-panel blueprint-soft">
+    <div class="wrap">
+      <header class="section-head" data-reveal>
+        <p class="chapter"><span>→</span> Cómo empezamos</p>
+        <h2>Nos enseñáis el proceso. <em>Nosotros lo dibujamos.</em></h2>
+      </header>
+      <ol class="steps">
+        {steps.map((step, index) => (
+          <li data-reveal style={`--delay: ${index * 110}ms`}><span class="step-number">0{index + 1}</span><h3>{step.title}</h3><p>{step.text}</p></li>
+        ))}
+      </ol>
+    </div>
+  </section>
+  <section class="section">
+    <div class="wrap details-grid">
+      <article class="detail-card" data-reveal><p class="mono-label">Software</p><h2>Apps, integraciones y Claude</h2><p>Herramientas internas, conexiones entre las aplicaciones que ya usáis y flujos de trabajo con Claude que el equipo aprende a revisar.</p></article>
+      <article class="detail-card" data-reveal style="--delay: 120ms"><p class="mono-label">Ingeniería y auditoría</p><h2>Problemas técnicos complejos</h2><p>Valoramos consultas técnicas y estudios de alternativas según el alcance y las responsabilidades de cada encargo.</p></article>
+    </div>
+  </section>
+  <div class="wrap section-tight"><ContactCallout /></div>
+</SiteLayout>

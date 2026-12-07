@@ -1,0 +1,138 @@
+---
+import SiteLayout from '../layouts/SiteLayout.astro';
+import LogoMark from '../components/LogoMark.astro';
+import { projects, services, site } from '../content/site';
+const topics = [...services, ...projects].map(item => item.title);
+const sources = ['TikTok', 'Instagram', 'YouTube', 'Google', 'Recomendación', 'Otro'];
+const originFields = ['origen_entrada', 'origen_referer', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content'];
+const sends = Boolean(site.formEndpoint);
+const buttonLabel = sends ? 'Enviar consulta' : site.contactEmail ? 'Abrir en mi correo' : 'Preparar mi consulta';
+---
+<SiteLayout title="Contacto" description="Cuéntanos qué tarea os quita más tiempo y vemos cómo resolverla.">
+  <section class="page-hero blueprint">
+    <div class="wrap contact-layout">
+      <div class="page-intro">
+        <p class="chapter"><span>→</span> Contacto</p>
+        <h1>Cuéntanos <em>tu proyecto.</em></h1>
+        <p>¿Qué tarea os lleva demasiado tiempo? Con saber cómo la resolvéis hoy y qué queréis mejorar podemos empezar.</p>
+        {site.contactEmail && <a class="contact-email" href={`mailto:${site.contactEmail}`}>{site.contactEmail} ↗</a>}
+        <ol class="next-steps">
+          <li><span>01</span>Leemos tu mensaje y, si hace falta, te pedimos algún detalle.</li>
+          <li><span>02</span>Hablamos para entender el proceso y lo que debería cambiar.</li>
+          <li><span>03</span>Te proponemos una primera versión con su alcance.</li>
+        </ol>
+      </div>
+
+      <form class="contact-form" action={sends ? site.formEndpoint : undefined} method={sends ? 'post' : undefined} data-endpoint={site.formEndpoint} data-email={site.contactEmail}>
+        {!sends && !site.contactEmail && <p class="contact-note">El envío del formulario está pendiente de configurar. Aquí puedes preparar y copiar tu consulta.</p>}
+        <div class="field"><label for="name">Nombre</label><input id="name" name="name" autocomplete="name" required maxlength="120" /></div>
+        <div class="field"><label for="email">Correo</label><input id="email" name="email" type="email" autocomplete="email" required maxlength="160" /></div>
+        <div class="field"><label for="company">Empresa <small>(opcional)</small></label><input id="company" name="company" autocomplete="organization" maxlength="160" /></div>
+        <div class="field"><label for="topic">Tema</label><select id="topic" name="topic"><option value="">Por definir</option>{topics.map(topic => <option>{topic}</option>)}</select></div>
+        <div class="field field-wide"><label for="message">¿Qué queréis resolver?</label><textarea id="message" name="message" rows="6" required maxlength="2000" placeholder="Por ejemplo: los pedidos llegan por correo y WhatsApp y los pasamos a mano a una hoja de cálculo…"></textarea></div>
+        <div class="field field-wide"><label for="source">¿Cómo nos has conocido? <small>(opcional)</small></label><select id="source" name="source"><option value="">Prefiero no decirlo</option>{sources.map(source => <option>{source}</option>)}</select></div>
+        <div class="honeypot" aria-hidden="true"><label for="botcheck">No rellenar</label><input id="botcheck" name="botcheck" tabindex="-1" autocomplete="off" /></div>
+        {site.formAccessKey && <input type="hidden" name="access_key" value={site.formAccessKey} />}
+        <input type="hidden" name="subject" value="Nueva consulta desde la web" />
+        {originFields.map(field => <input type="hidden" name={field} />)}
+        <p class="form-legal">Usaremos tus datos solo para responder a tu consulta. Más información en la <a href="/privacidad/">política de privacidad</a>.</p>
+        <button class="button button-primary button-lg" type="submit" hidden={!sends}>{buttonLabel} <span aria-hidden="true">↗</span></button>
+        <p class="form-status" role="status"></p>
+        <textarea class="draft" aria-label="Consulta preparada para copiar" rows="6" readonly hidden></textarea>
+        {!sends && <noscript><p class="contact-note">{site.contactEmail ? 'Puedes escribirnos directamente al correo que aparece en esta página.' : 'Activa JavaScript para preparar la consulta.'}</p></noscript>}
+      </form>
+      <template id="form-done">
+        <div class="form-done">
+          <LogoMark />
+          <h2>Consulta enviada.</h2>
+          <p>Gracias. Te responderemos al correo que nos has dejado.</p>
+        </div>
+      </template>
+    </div>
+  </section>
+</SiteLayout>
+
+<script>
+  const form = document.querySelector<HTMLFormElement>('.contact-form');
+  const topic = document.querySelector<HTMLSelectElement>('#topic');
+  const source = document.querySelector<HTMLSelectElement>('#source');
+  const params = new URLSearchParams(location.search);
+  const preset = params.get('tema');
+  if (preset && topic && [...topic.options].some(option => option.value === preset)) topic.value = preset;
+
+  // Origen guardado por la plantilla: rellena los campos ocultos y propone la respuesta a «¿Cómo nos has conocido?».
+  let origin: Record<string, string> = {};
+  try { origin = JSON.parse(sessionStorage.getItem('rl-origen') || '{}'); } catch { /* sin origen */ }
+  const set = (name: string, value = '') => { const input = form?.elements.namedItem(name); if (input instanceof HTMLInputElement) input.value = value; };
+  set('origen_entrada', origin.entrada);
+  set('origen_referer', origin.referer);
+  ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content'].forEach(key => set(key, origin[key]));
+  const hint = `${origin.utm_source || ''} ${origin.referer || ''}`.toLowerCase();
+  const guess = ['TikTok', 'Instagram', 'YouTube', 'Google'].find(name => hint.includes(name.toLowerCase()));
+  if (guess && source) source.value = guess;
+
+  if (form) {
+    const button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+    const status = form.querySelector<HTMLElement>('.form-status');
+    const draft = form.querySelector<HTMLTextAreaElement>('.draft');
+    if (button) button.hidden = false;
+
+    const compose = () => {
+      const fields = new FormData(form);
+      const value = (name: string) => String(fields.get(name) || '').trim();
+      const subject = value('topic') || 'Consulta sobre un proyecto';
+      const signature = [value('name'), value('company'), value('email')].filter(Boolean).join(' · ');
+      return { subject, body: `${value('message')}\n\n${signature}` };
+    };
+    const showDraft = (message: string) => {
+      if (!status || !draft) return;
+      const { subject, body } = compose();
+      draft.value = `Asunto: ${subject}\n\n${body}`;
+      draft.hidden = false;
+      status.textContent = message;
+      draft.focus();
+      draft.select();
+    };
+    const openMail = (email: string) => {
+      const { subject, body } = compose();
+      const url = `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+      // Algunos clientes de correo cortan los enlaces largos: en ese caso, mejor copiar el texto.
+      if (url.length > 1800) {
+        showDraft(`Tu consulta es larga para abrirla en el correo. Cópiala y envíala a ${email}.`);
+        return;
+      }
+      if (status) status.textContent = 'Se abrirá tu cliente de correo.';
+      location.href = url;
+    };
+
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (!status || !button) return;
+      if ((form.elements.namedItem('botcheck') as HTMLInputElement | null)?.value) return;
+      const { endpoint, email } = form.dataset;
+      status.removeAttribute('data-tone');
+      if (!endpoint) {
+        if (email) openMail(email);
+        else showDraft('Consulta preparada. Puedes seleccionarla y copiarla.');
+        return;
+      }
+      button.disabled = true;
+      status.textContent = 'Enviando…';
+      try {
+        const response = await fetch(endpoint, { method: 'POST', body: new FormData(form), headers: { Accept: 'application/json' } });
+        if (!response.ok) throw new Error(String(response.status));
+        const done = document.querySelector<HTMLTemplateElement>('#form-done');
+        if (done) form.replaceChildren(done.content.cloneNode(true));
+      } catch {
+        button.disabled = false;
+        status.dataset.tone = 'error';
+        if (email) {
+          status.textContent = 'No se ha podido enviar. Te abrimos el correo con tu consulta.';
+          openMail(email);
+        } else {
+          showDraft('No se ha podido enviar. Copia tu consulta y vuelve a intentarlo más tarde.');
+        }
+      }
+    });
+  }
+</script>

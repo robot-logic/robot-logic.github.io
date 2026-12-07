@@ -1,0 +1,16 @@
+---
+import SiteLayout from '../../layouts/SiteLayout.astro';
+import ServiceGrid from '../../components/ServiceGrid.astro';
+import ContactCallout from '../../components/ContactCallout.astro';
+---
+<SiteLayout title="Servicios" description="Apps a medida, automatización, Claude para empresas y marketing digital para pymes.">
+  <section class="page-hero blueprint">
+    <div class="wrap page-intro">
+      <p class="chapter"><span>→</span> Servicios</p>
+      <h1>Empecemos <em>por el proceso.</em></h1>
+      <p>Cuéntanos qué hace hoy vuestro equipo. A partir de ahí valoramos una aplicación, una integración o un piloto con Claude.</p>
+    </div>
+  </section>
+  <section class="section"><div class="wrap"><ServiceGrid /></div></section>
+  <div class="wrap section-tight"><ContactCallout /></div>
+</SiteLayout>

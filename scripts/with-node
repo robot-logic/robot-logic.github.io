@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+
+project_dir=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+toolchain="$project_dir/.toolchain"
+bin="$toolchain/node_modules/.bin"
+
+if [ ! -x "$bin/node" ] || [ ! -x "$bin/npm" ]; then
+  node_version=$(cat "$project_dir/.nvmrc")
+  npm install --prefix "$toolchain" --no-save --no-package-lock --no-audit --no-fund "node@$node_version" npm@10
+fi
+
+export PATH="$bin:$PATH"
+cd "$project_dir"
+exec "$@"
