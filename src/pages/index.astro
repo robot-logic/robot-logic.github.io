@@ -1,6 +1,6 @@
 ---
 // Portada: un recorrido en 3D por la oficina de Robot.logic. El contenido aparece en los dispositivos:
-// el iPad (portada y problema), la estantería (servicios), el móvil (vídeos), el portátil (proceso) y el monitor
+// el iPad (portada y problema), la estantería (servicios), el móvil (vídeos), la pizarra (proceso) y el monitor
 // (elegir servicio). Al final el brazo coge una caja con lo que haríamos para el servicio elegido.
 import SiteLayout from '../layouts/SiteLayout.astro';
 import LogoMark from '../components/LogoMark.astro';
@@ -8,6 +8,7 @@ import ProcessFlow from '../components/ProcessFlow.astro';
 import ServiceIcon from '../components/ServiceIcon.astro';
 import { contactUrl, serviceUrl, services, stats, steps, videos } from '../content/site';
 import '../styles/home3d.css';
+import '@fontsource-variable/caveat';
 
 const beats = [
   ['inicio', 'first'], ['sala', 'short'], ['ipad', ''], ['ipad2', 'tall'], ['estanteria', ''],
@@ -28,29 +29,29 @@ const beats = [
   </section>
 
   <div class="beats" aria-hidden="true">
-    {beats.map(([name, size]) => <div class:list={['beat', size && `beat-${size}`]} data-stop={name} id={name === 'paso0' ? 'proceso' : name === 'pregunta' ? 'elegir' : undefined}></div>)}
+    {beats.map(([name, size], i) => <div class:list={['beat', size && `beat-${size}`]} data-stop={name} data-after={i > beats.findIndex(b => b[0] === 'pregunta') ? '' : undefined} id={name === 'paso0' ? 'proceso' : name === 'pregunta' ? 'elegir' : undefined}></div>)}
   </div>
 
   <div class="story">
-    <!-- iPad: portada -->
-    <section class="device device-ipad" data-overlay="ipad" data-fit="ipad" aria-labelledby="hero-title">
-      <p class="chip"><span class="chip-dot"></span> Estudio de software para pymes</p>
-      <h2 id="hero-title" class="device-title">Menos trabajo manual.<br /><em>Más lógica.</em></h2>
-      <p class="device-copy">Creamos apps a medida, automatizaciones y flujos de trabajo con Claude. Empezamos por la tarea que hoy os quita más horas.</p>
-      <div class="actions">
-        <a class="button button-primary button-lg" href="/contacto/">Cuéntanos tu proyecto <span aria-hidden="true">↗</span></a>
-        <a class="button button-ghost button-lg" href="#proceso">Cómo trabajamos</a>
+    <!-- iPad: portada y, sin cambiar de pantalla, el problema -->
+    <section class="device device-ipad" data-overlay="ipad ipad2" data-fit="ipad" data-track aria-labelledby="hero-title">
+      <div class="ipad-panel">
+        <p class="chip"><span class="chip-dot"></span> Estudio de software para pymes</p>
+        <h2 id="hero-title" class="device-title">Menos trabajo manual.<br /><em>Más lógica.</em></h2>
+        <p class="device-copy">Creamos apps a medida, automatizaciones y flujos de trabajo con Claude. Empezamos por la tarea que hoy os quita más horas.</p>
+        <div class="actions">
+          <a class="button button-primary button-lg" href="/contacto/">Cuéntanos tu proyecto <span aria-hidden="true">↗</span></a>
+          <a class="button button-ghost button-lg" href="#proceso">Cómo trabajamos</a>
+        </div>
+        <dl class="stats">
+          {stats.map(stat => <div><dt>{stat.label}</dt><dd>{stat.value}</dd></div>)}
+        </dl>
       </div>
-      <dl class="stats">
-        {stats.map(stat => <div><dt>{stat.label}</dt><dd>{stat.value}</dd></div>)}
-      </dl>
-    </section>
-
-    <!-- iPad: el problema -->
-    <section class="device device-ipad" id="problema" data-overlay="ipad2" data-fit="ipad" aria-labelledby="problem-title">
-      <h2 id="problem-title" class="device-title device-title-sm">Los datos llegan por cinco sitios. <em>Alguien los copia a mano.</em></h2>
-      <p class="device-copy">Así trabaja hoy mucha pyme. No hace falta un sistema enorme para cambiarlo: basta con una herramienta que encaje en lo que ya hacéis.</p>
-      <ProcessFlow />
+      <div class="ipad-panel" id="problema">
+        <h2 class="device-title device-title-sm">Los datos llegan por cinco sitios. <em>Alguien los copia a mano.</em></h2>
+        <p class="device-copy">Así trabaja hoy mucha pyme. No hace falta un sistema enorme para cambiarlo: basta con una herramienta que encaje en lo que ya hacéis.</p>
+        <ProcessFlow />
+      </div>
     </section>
 
     <!-- Estantería: tres libros, uno por servicio -->
@@ -76,7 +77,7 @@ const beats = [
       </ol>
     </section>
 
-    <!-- Portátil: cómo trabajamos -->
+    <!-- Pizarra: cómo trabajamos -->
     <section class="side-card" data-overlay="paso0 paso1 paso2 paso3" data-track aria-labelledby="process-title">
       <h2 id="process-title">De la tarea manual a la herramienta, <em>en cuatro pasos.</em></h2>
       <ol class="step-list">

@@ -2,7 +2,7 @@
 // dispositivos) y el scroll interpola entre ellos. Los contenidos con data-overlay se muestran cerca de su parada:
 // los que llevan data-fit se encajan sobre la pantalla del dispositivo; el resto son tarjetas laterales.
 import { MathUtils, Vector3 } from 'three';
-import { BOX_ON_CONVEYOR, BOX_ON_TABLE, LAYOUT, createCell, targetFor, type ArmTarget, type BoxMode, type CellState } from './cell';
+import { BOX_ON_CONVEYOR, BOX_ON_TABLE, LAYOUT, SHELF, createCell, targetFor, type ArmTarget, type BoxMode, type CellState } from './cell';
 import type { ScreenName } from './screens';
 
 type V = [number, number, number];
@@ -27,11 +27,12 @@ function stops(cell: Cell, aspect: number): Record<string, Stop> {
   const vis = 2 * Math.tan(MathUtils.degToRad(fovFor(aspect) / 2));
   // Cámara de frente a una pantalla: «fill» es la fracción de la vista que ocupa; «shift» la desplaza a la derecha
   // (en metros) para dejar sitio a una tarjeta a la izquierda.
-  const facing = (name: string, fill: number, shift = 0): Pick<Stop, 'cam' | 'look'> => {
+  // «drop» (fracción de la vista) baja el punto de mira para que el dispositivo quede arriba, sobre la hoja del móvil.
+  const facing = (name: string, fill: number, shift = 0, drop = 0): Pick<Stop, 'cam' | 'look'> => {
     const f = cell.frame(name);
     const right = new Vector3().crossVectors(f.up, f.normal).normalize();
     const dist = Math.max(f.h / (vis * fill), f.w / (vis * aspect * fill));
-    const look = f.center.clone().addScaledVector(right, -shift);
+    const look = f.center.clone().addScaledVector(right, -shift).addScaledVector(f.up, -drop * vis * dist);
     return { cam: v(look.clone().addScaledVector(f.normal, dist)), look: v(look) };
   };
   const side = tall ? 0 : 1; // en vertical la tarjeta va abajo, no a un lado
@@ -47,9 +48,9 @@ function stops(cell: Cell, aspect: number): Record<string, Stop> {
   const s: Record<string, Stop> = {
     inicio: { cam: v(mon.center.clone().addScaledVector(mon.normal, tall ? cover * 1.6 : cover)), look: v(mon.center), arm: REST, screen: 'hero' },
     sala: { cam: [D.x + 1.7, D.top + 1.05, D.z + 2.7], look: [D.x - 0.35, D.top + 0.1, D.z - 0.4], arm: REST, screen: 'hero' },
-    ipad: { ...facing('ipad', tall ? 0.92 : 0.84), arm: REST, ipad: 1, screen: 'hero' },
-    ipad2: { ...facing('ipad', tall ? 0.92 : 0.84), arm: REST, ipad: 1, screen: 'hero' },
-    estanteria: { cam: [-4.1, 1.75, -1.0], look: tall ? [-4.7, 1.3, -3.5] : [-5.1, 1.3, -3.5], arm: REST, screen: 'hero' },
+    ipad: { ...facing('ipad', tall ? 0.92 : 0.74), arm: REST, ipad: 1, screen: 'hero' },
+    ipad2: { ...facing('ipad', tall ? 0.92 : 0.74), arm: REST, ipad: 1, screen: 'hero' },
+    estanteria: { cam: [SHELF.x + 0.24, 1.75, -1.0], look: tall ? [SHELF.x - 0.36, 1.3, -3.5] : [SHELF.x - 0.76, 1.3, -3.5], arm: REST, screen: 'hero' },
     pregunta: { ...facing('monitor', tall ? 0.95 : 0.84), arm: REST, screen: 'pregunta' },
     giro: { cam: [5.6, 3.3, 5.2], look: [1.7, 1.0, 0.3], arm: above(BOX_ON_CONVEYOR, 0.6), screen: 'pregunta' },
     coger: { cam: [5.0, 2.4, 4.4], look: [2.0, 1.0, 0.8], arm: targetFor(BOX_ON_CONVEYOR), box: 'held' },
@@ -67,7 +68,7 @@ function stops(cell: Cell, aspect: number): Record<string, Stop> {
     s[`libro${i}`] = { cam: v(look.clone().add(new Vector3(0.04, 0.06, tall ? 1.2 : 0.8))), look: v(look), arm: REST, book: i, screen: 'hero' };
   });
   VIDEOS.forEach((slug, i) => { s[`movil${i}`] = { ...facing('phone', tall ? 0.55 : 0.72, side * 0.07), arm: REST, video: slug, playing: true, screen: 'hero' }; });
-  [0, 1, 2, 3].forEach(i => { s[`paso${i}`] = { ...facing('laptop', tall ? 0.9 : 0.6, side * 0.13), arm: REST, step: i, screen: 'hero' }; });
+  [0, 1, 2, 3].forEach(i => { s[`paso${i}`] = { ...facing('board', tall ? 0.94 : 0.66, side * 0.4, tall ? 0.24 : 0), arm: REST, step: i, screen: 'hero' }; });
   return s;
 }
 
@@ -99,19 +100,22 @@ export function startStory(opts: { canvas: HTMLCanvasElement; base: string; onRe
     labels.forEach(el => { el.hidden = Number(el.dataset.set) !== i; });
     tick();
   }
+  // Hasta que se elige algo, el recorrido acaba en el monitor: el brazo no va a por la caja.
+  const after = blocks.filter(el => el.dataset.after !== undefined);
+  after.forEach(el => { el.hidden = true; });
   choiceButtons.forEach(b => b.addEventListener('click', () => {
     choose(Number(b.dataset.choice));
+    after.forEach(el => { el.hidden = false; });
+    measure();
     // Tras elegir, el recorrido sigue solo hasta el brazo.
     const next = anchors.find(a => a.name === 'giro');
     if (next) scrollTo({ top: next.y, behavior: reduce ? 'auto' : 'smooth' });
   }));
-  choose(0);
   cell.setChoice(0, false);
-  choiceButtons.forEach(b => b.setAttribute('aria-pressed', 'false'));
 
   function measure() {
     STOPS = stops(cell, innerWidth / Math.max(1, innerHeight));
-    anchors = blocks.filter(el => STOPS[el.dataset.stop!]).map(el => {
+    anchors = blocks.filter(el => !el.hidden && STOPS[el.dataset.stop!]).map(el => {
       const r = el.getBoundingClientRect();
       return { y: r.top + scrollY + r.height / 2 - innerHeight / 2, stop: STOPS[el.dataset.stop!], name: el.dataset.stop! };
     }).sort((a, b) => a.y - b.y);
@@ -161,7 +165,9 @@ export function startStory(opts: { canvas: HTMLCanvasElement; base: string; onRe
     const compact = innerWidth < 760;
     overlays.forEach(el => {
       const names = el.dataset.overlay!.split(' ');
-      const d = Math.min(...names.map(n => Math.abs(shown - (byName[n] ?? -1e9))));
+      // Entre la primera y la última parada del grupo el contenido no se va: solo cambia lo resaltado.
+      const ys = names.map(n => byName[n]).filter((y): y is number => y !== undefined);
+      const d = ys.length ? Math.max(0, Math.min(...ys) - shown, shown - Math.max(...ys)) : 1e9;
       const o = MathUtils.clamp(1.5 - d / (innerHeight * 0.3), 0, 1);
       el.style.opacity = String(o);
       el.style.visibility = o > 0.02 ? 'visible' : 'hidden';

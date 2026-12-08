@@ -174,13 +174,16 @@ export function drawDevice(g: CanvasRenderingContext2D, kind: string, index: num
   const T = (s: string, x: number, y: number, size: number, color = INK, weight = 500, font = BODY) => text(g, s, x * k, y * k, size * k, color, weight, font);
   if (kind === 'ipad-off') { g.fillStyle = '#05060a'; g.fillRect(0, 0, W, H); return; }
   if (kind === 'ipad-on') {
+    // Pantalla encendida: solo la marca; el texto lo pone la página encima, una sola vez.
     g.fillStyle = BG; g.fillRect(0, 0, W, H);
-    drawLogo(g, 90 * k, 90 * k, 90 * k);
-    T('Menos trabajo manual.', 90, 380, 104, INK, 650, DISPLAY);
-    T('Más lógica.', 90, 500, 104, CYAN_D, 650, DISPLAY);
-    T('Apps a medida, automatizaciones y flujos con Claude.', 90, 600, 40, MUTED);
-    rr(g, 90 * k, 680 * k, 460 * k, 96 * k, 48 * k, CYAN);
-    T('Cuéntanos tu proyecto', 130, 742, 38, NAVY, 600);
+    drawLogo(g, W / 2 - 110 * k, H / 2 - 170 * k, 230 * k);
+    g.textAlign = 'center';
+    const w1 = g.measureText('').width; void w1;
+    g.font = `650 ${72 * k}px ${DISPLAY}`; g.fillStyle = INK;
+    const wa = g.measureText('Robot.').width, wb = g.measureText('logic').width;
+    g.textAlign = 'left';
+    g.fillText('Robot.', W / 2 - (wa + wb) / 2, H / 2 + 160 * k);
+    g.fillStyle = CYAN_D; g.fillText('logic', W / 2 - (wa + wb) / 2 + wa, H / 2 + 160 * k);
     return;
   }
   if (kind === 'laptop') {
@@ -234,5 +237,68 @@ export function drawQuestion(g: CanvasRenderingContext2D, choice: number) {
     text(g, d, x + 50, 600, 30, on ? '#cfd8ee' : MUTED, 500);
     rr(g, x + 50, 780, 220, 64, 32, on ? CYAN : BG);
     text(g, on ? 'Elegido' : 'Elegir', x + 80, 822, 28, NAVY, 600);
+  });
+}
+
+// Pizarra blanca con los cuatro pasos escritos a rotulador. El paso actual se rodea y los anteriores se tachan con un ✓.
+const MARKER = '"Caveat Variable", "Comic Sans MS", cursive';
+export function drawBoard(g: CanvasRenderingContext2D, index: number, redraw: () => void) {
+  const W = g.canvas.width, H = g.canvas.height;
+  if (document.fonts && !document.fonts.check(`600 80px ${MARKER}`)) {
+    document.fonts.load(`600 80px ${MARKER}`).then(() => { drawBoard(g, index, () => {}); redraw(); });
+  }
+  let seed = 7 + index * 0;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 - 0.5; };
+  // Fondo: blanco con un brillo suave y restos de borrado.
+  const bg = g.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, '#fdfdfc'); bg.addColorStop(0.5, '#f7f8f8'); bg.addColorStop(1, '#fcfcfb');
+  g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  g.globalAlpha = 0.05; g.fillStyle = '#6a7a90';
+  for (let i = 0; i < 6; i++) { g.beginPath(); g.ellipse(200 + rnd() * 3600 + 1000, 300 + rnd() * 1400 + 300, 260, 60, rnd(), 0, Math.PI * 2); g.fill(); }
+  g.globalAlpha = 1;
+  const pen = (color: string, width: number) => { g.strokeStyle = color; g.fillStyle = color; g.lineWidth = width; g.lineCap = 'round'; g.lineJoin = 'round'; };
+  const line = (x1: number, y1: number, x2: number, y2: number) => {
+    g.beginPath(); g.moveTo(x1 + rnd() * 4, y1 + rnd() * 4);
+    const n = 6;
+    for (let i = 1; i <= n; i++) { const t = i / n; g.lineTo(x1 + (x2 - x1) * t + rnd() * 5, y1 + (y2 - y1) * t + rnd() * 5); }
+    g.stroke();
+  };
+  const word = (s: string, x: number, y: number, size: number) => { g.font = `600 ${size}px ${MARKER}`; g.fillText(s, x, y); return g.measureText(s).width; };
+  const NAV = '#14224a', TEAL = '#0b8b94', RED = '#c2412d';
+  // Título subrayado
+  pen(NAV, 6);
+  const tw = word('De la tarea manual a la herramienta', 130, 220, 150);
+  pen(TEAL, 12); line(130, 268, 130 + tw, 260);
+  // Cuatro pasos con flechas
+  const titles = [['Nos contáis', 'el proceso'], ['Lo', 'dibujamos'], ['Primera', 'versión'], ['Medimos', 'y ajustamos']];
+  const icons = [
+    (x: number, y: number) => { line(x, y, x + 140, y); line(x, y + 40, x + 110, y + 40); line(x, y + 80, x + 130, y + 80); },
+    (x: number, y: number) => { g.strokeRect(x, y, 60, 50); g.strokeRect(x + 100, y + 60, 60, 50); line(x + 60, y + 25, x + 130, y + 25); line(x + 130, y + 25, x + 130, y + 60); },
+    (x: number, y: number) => { g.strokeRect(x + 20, y - 10, 110, 110); line(x + 40, y + 20, x + 110, y + 20); line(x + 40, y + 50, x + 90, y + 50); line(x + 40, y + 80, x + 100, y + 80); },
+    (x: number, y: number) => { line(x, y + 100, x + 160, y + 100); line(x, y + 100, x, y - 10); line(x + 10, y + 80, x + 60, y + 50); line(x + 60, y + 50, x + 100, y + 65); line(x + 100, y + 65, x + 150, y + 5); },
+  ];
+  const colW = (W - 260) / 4;
+  titles.forEach(([a, b], i) => {
+    const x = 130 + i * colW, y = 460;
+    const on = i === index, done = i < index;
+    pen(on ? TEAL : NAV, 7);
+    g.beginPath(); g.ellipse(x + 70, y, 68 + rnd() * 4, 64 + rnd() * 4, rnd() * 0.3, 0.1, Math.PI * 2.05); g.stroke();
+    word(String(i + 1), x + 44, y + 40, 120);
+    pen(NAV, 6);
+    word(a, x, y + 230, 112); word(b, x, y + 345, 112);
+    pen(on ? TEAL : '#596a85', 6); g.save(); g.translate(x + 10, y + 440); g.scale(1.6, 1.6); icons[i](0, 0); g.restore();
+    if (i < 3) { pen('#596a85', 6); const ax = x + colW - 150; line(ax, y, ax + 100, y); line(ax + 100, y, ax + 68, y - 30); line(ax + 100, y, ax + 68, y + 30); }
+    if (done) { pen(TEAL, 9); line(x + 165, y - 5, x + 195, y + 35); line(x + 195, y + 35, x + 260, y - 55); }
+    if (on) {
+      // El paso del que se habla, rodeado con rotulador rojo.
+      pen(RED, 9);
+      g.beginPath();
+      const cx = x + colW / 2 - 50, cy = y + 300, rx = colW / 2 - 6, ry = 450;
+      for (let t = -0.2; t <= Math.PI * 2 + 0.35; t += 0.08) {
+        const px = cx + Math.cos(t) * (rx + rnd() * 10), py = cy + Math.sin(t) * (ry + rnd() * 10);
+        t < -0.1 ? g.moveTo(px, py) : g.lineTo(px, py);
+      }
+      g.stroke();
+    }
   });
 }

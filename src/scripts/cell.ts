@@ -15,7 +15,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { drawScreen, drawDevice, setQuestionChoice, SCREEN_W, SCREEN_H, type ScreenName } from './screens';
+import { drawBoard, drawScreen, drawDevice, setQuestionChoice, SCREEN_W, SCREEN_H, type ScreenName } from './screens';
 
 // Geometría del brazo, en metros, medida sobre el modelo CAD.
 const A2 = { r: 0.33, y: 1.33 };
@@ -66,6 +66,9 @@ export const BOX_ON_TABLE = new Vector3(LAYOUT.table.x, LAYOUT.table.top + B.h, 
 // Pantalla del monitor, mirando hacia +z.
 // Pantalla del monitor ASUS (modelo CAD), mirando hacia +z.
 export const SCREEN = { w: 0.48, h: 0.27, center: new Vector3(D.x, D.top + 0.075 + 0.1615, D.z - 0.2 + 0.0012) };
+// Estantería (modelo de Poly Haven) apoyada en la pared del fondo, a la izquierda de la pizarra.
+export const SHELF = { x: -5.6, z: -3.72 };
+export const BOARD = { x: -2.9, y: FLOOR + 1.5, z: -4.085, w: 1.8, h: 1.0 };
 export const BOOKS = ['Apps y automatización', 'Claude para empresas', 'Marketing digital'];
 
 export type BoxMode = 'conveyor' | 'held' | 'table';
@@ -319,24 +322,41 @@ export function createCell(canvas: HTMLCanvasElement, base: string, onReady: () 
   const videoTex = new VideoTexture(video); videoTex.colorSpace = SRGBColorSpace;
   const posterTex = new TextureLoader().load(`${base}/media/videos/cinematica.webp`, () => { dirty = true; });
   posterTex.colorSpace = SRGBColorSpace;
+  // Móvil realista: marco metálico, cristal frontal con isla, botones laterales y módulo de cámaras detrás.
+  const frameMat = new MeshPhysicalMaterial({ color: '#5d6068', metalness: 0.95, roughness: 0.28 });
+  const backGlass = new MeshPhysicalMaterial({ color: '#d9dde3', roughness: 0.55, clearcoat: 0.6, clearcoatRoughness: 0.4 });
+  const frontGlass = new MeshPhysicalMaterial({ color: '#050608', roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.03 });
+  const lensMat = new MeshPhysicalMaterial({ color: '#0b0d12', roughness: 0.05, metalness: 0.2, clearcoat: 1 });
   const phoneDesk = new Group();
   const phoneDev = new Group();
-  rbox(0.0716, 0.1476, 0.0078, 0.011, blackPlastic, 0, 0, -0.0039, phoneDev);
+  const PW = 0.0716, PH = 0.1476;
+  rbox(PW, PH, 0.0082, 0.0115, frameMat, 0, 0, -0.0041, phoneDev);
+  rbox(PW - 0.0014, PH - 0.0014, 0.0008, 0.011, backGlass, 0, 0, -0.0084, phoneDev);
+  rbox(PW - 0.001, PH - 0.001, 0.0008, 0.011, frontGlass, 0, 0, 0.0001, phoneDev);
   const phoneDeskMat = glassMat(posterTex, 0.95);
-  const phoneDeskScreen = new Mesh(new PlaneGeometry(0.0676, 0.1436), phoneDeskMat);
-  phoneDeskScreen.position.z = 0.0003;
+  const phoneDeskScreen = new Mesh(new PlaneGeometry(0.0672, 0.1432), phoneDeskMat);
+  phoneDeskScreen.position.z = 0.0006;
   phoneDev.add(phoneDeskScreen);
-  rbox(0.022, 0.006, 0.004, 0.002, blackPlastic, 0, 0.066, 0.0005, phoneDev); // isla de la cámara frontal
-  phoneDev.position.set(0, 0.085, 0.004);
-  phoneDev.rotation.x = -0.32;
-  rbox(0.08, 0.008, 0.07, 0.004, darkAlu, 0, 0.004, 0, phoneDesk);
-  const pBack = rbox(0.06, 0.1, 0.006, 0.003, darkAlu, 0, 0.05, -0.022, phoneDesk); pBack.rotation.x = -0.32;
-  rbox(0.08, 0.012, 0.01, 0.003, darkAlu, 0, 0.014, 0.03, phoneDesk);
+  rbox(0.019, 0.0056, 0.0004, 0.0027, frontGlass, 0, 0.0655, 0.0009, phoneDev); // isla
+  rbox(0.0014, 0.022, 0.003, 0.0006, frameMat, PW / 2 + 0.0004, 0.028, -0.0041, phoneDev); // botón de encendido
+  rbox(0.0014, 0.014, 0.003, 0.0006, frameMat, -PW / 2 - 0.0004, 0.036, -0.0041, phoneDev);
+  rbox(0.0014, 0.014, 0.003, 0.0006, frameMat, -PW / 2 - 0.0004, 0.018, -0.0041, phoneDev);
+  rbox(0.031, 0.031, 0.0016, 0.007, backGlass, -0.0165, 0.0545, -0.0095, phoneDev); // módulo de cámaras
+  [[-0.0237, 0.0617], [-0.0093, 0.0545], [-0.0237, 0.0473]].forEach(([x, y]) => {
+    const ring = cyl(0.0058, 0.0016, frameMat, 28); ring.rotation.x = Math.PI / 2; ring.position.set(x, y, -0.0108); phoneDev.add(ring);
+    const lens = cyl(0.0042, 0.0018, lensMat, 28); lens.rotation.x = Math.PI / 2; lens.position.set(x, y, -0.0111); phoneDev.add(lens);
+  });
+  phoneDev.position.set(0, 0.088, 0.006);
+  phoneDev.rotation.x = -0.3;
+  // Soporte de aluminio: base redonda y respaldo inclinado.
+  const standBase = cyl(0.042, 0.007, aluminium, 48); standBase.position.y = 0.0035; phoneDesk.add(standBase);
+  const pBack = rbox(0.05, 0.1, 0.005, 0.0025, aluminium, 0, 0.055, -0.016, phoneDesk); pBack.rotation.x = -0.3;
+  rbox(0.06, 0.01, 0.012, 0.004, aluminium, 0, 0.012, 0.03, phoneDesk);
   phoneDesk.add(phoneDev);
-  phoneDesk.position.set(D.x - 0.3, D.top, D.z + 0.17);
-  phoneDesk.rotation.y = 0.32;
+  phoneDesk.position.set(D.x + 0.5, D.top, D.z + 0.04);
+  phoneDesk.rotation.y = -0.36;
   scene.add(phoneDesk);
-  frames.phone = { mesh: phoneDeskScreen, w: 0.0676, h: 0.1436 };
+  frames.phone = { mesh: phoneDeskScreen, w: 0.0672, h: 0.1432 };
   let videoSlug = '';
   function setVideo(slug: string, playing: boolean) {
     if (slug && slug !== videoSlug) {
@@ -351,39 +371,12 @@ export function createCell(canvas: HTMLCanvasElement, base: string, onReady: () 
     } else if (!playing && !video.paused) video.pause();
   }
 
-  // Portátil abierto a la derecha del escritorio.
-  const lapScr = canvasScreen(1440, 900);
-  const laptop = new Group();
-  rbox(0.304, 0.011, 0.215, 0.008, aluminium, 0, 0.0055, 0, laptop);
-  rbox(0.27, 0.0015, 0.1, 0.002, blackPlastic, 0, 0.0115, -0.03, laptop); // teclado
-  rbox(0.11, 0.001, 0.07, 0.004, darkAlu, 0, 0.0113, 0.065, laptop); // trackpad
-  const lid = new Group();
-  rbox(0.304, 0.205, 0.006, 0.008, aluminium, 0, 0.1025, -0.003, lid);
-  rbox(0.296, 0.197, 0.001, 0.006, blackPlastic, 0, 0.1025, 0.0006, lid);
-  const lapMat = glassMat(lapScr.t, 1);
-  const lapScreen = new Mesh(new PlaneGeometry(0.284, 0.178), lapMat);
-  lapScreen.position.set(0, 0.104, 0.0012);
-  lid.add(lapScreen);
-  lid.position.set(0, 0.011, -0.104);
-  lid.rotation.x = -0.28;
-  laptop.add(lid);
-  laptop.position.set(D.x + 0.52, D.top, D.z + 0.02);
-  laptop.rotation.y = -0.42;
-  scene.add(laptop);
-  frames.laptop = { mesh: lapScreen, w: 0.284, h: 0.178 };
-  let lapStep = -1;
-  function setStep(i: number) {
-    if (i === lapStep) return;
-    lapStep = i;
-    drawDevice(lapScr.g, 'laptop', i, base, () => { lapScr.t.needsUpdate = true; dirty = true; });
-    lapScr.t.needsUpdate = true;
-  }
-  setStep(0);
+  // (Los cuatro pasos se escriben en la pizarra; ver más abajo.)
 
   // Tres libros en la estantería: uno por servicio, con el lomo hacia la sala.
   const bookCols = [['#0a1638', '#19e3ee'], ['#f3efe8', '#0a1638'], ['#19c6d0', '#0a1638']];
   const books: Group[] = [];
-  const bookBase = new Vector3(-4.86, FLOOR + 1.322, -3.49);
+  const bookBase = new Vector3(SHELF.x - 0.52, FLOOR + 1.322, -3.49);
   BOOKS.forEach((title, i) => {
     const [bg, fg] = bookCols[i];
     // El lomo se dibuja en un lienzo con su misma proporción (estrecho y alto) para que el texto no se deforme.
@@ -413,21 +406,79 @@ export function createCell(canvas: HTMLCanvasElement, base: string, onReady: () 
     const spine = new Mesh(new PlaneGeometry(w, h), new MeshStandardMaterial({ map: spineTex, roughness: 0.5 }));
     spine.position.set(0, h / 2, d / 2 + 0.0008);
     book.add(spine);
-    book.position.set(bookBase.x + i * 0.05, bookBase.y, bookBase.z);
+    book.position.set(bookBase.x + i * 0.052, bookBase.y, bookBase.z);
     book.userData.z = bookBase.z;
     scene.add(book);
     books.push(book);
     frames[`book${i}`] = { mesh: spine, w, h };
   });
 
+  // Libros corrientes a los dos lados de los tres del servicio, con algún libro tumbado y uno inclinado.
+  {
+    const tones = ['#c9b79c', '#7d8a9e', '#e9e4da', '#a35d45', '#8e9d86', '#3d4a5c', '#d8cfc0', '#b9a07a', '#56606e', '#efe9df', '#94775c', '#6f7f73'];
+    const pagesMat = new MeshStandardMaterial({ color: '#efe8da', roughness: 0.9 });
+    const mats = tones.map(c => new MeshPhysicalMaterial({ color: c, roughness: 0.7, clearcoat: 0.1 }));
+    let k = 0;
+    const put = (x: number, w: number, h: number, d: number, tilt = 0, lying = false) => {
+      const b = new Group();
+      if (lying) {
+        rbox(d, w, h, 0.003, mats[k % mats.length], 0, w / 2, 0, b);
+      } else {
+        rbox(w, h, d, 0.003, mats[k % mats.length], 0, h / 2, 0, b);
+        rbox(w - 0.006, h - 0.008, d - 0.004, 0.002, pagesMat, 0, h / 2, -0.003, b);
+      }
+      b.position.set(x, bookBase.y, bookBase.z - (0.19 - d) / 2);
+      b.rotation.z = tilt;
+      scene.add(b); k++;
+    };
+    // izquierda
+    let x = bookBase.x - 0.035;
+    [[0.034, 0.24, 0.18], [0.028, 0.22, 0.17], [0.04, 0.27, 0.2], [0.03, 0.23, 0.17], [0.026, 0.21, 0.16], [0.036, 0.25, 0.19], [0.03, 0.24, 0.18]]
+      .forEach(([w, h, d]) => { put(x - w / 2, w, h, d); x -= w + 0.003; });
+    put(x - 0.03, 0.03, 0.24, 0.18, 0.28);
+    // derecha: unos libros de pie y una pila tumbada
+    x = bookBase.x + 2 * 0.052 + 0.03;
+    [[0.032, 0.25, 0.19], [0.027, 0.22, 0.17], [0.038, 0.26, 0.19], [0.03, 0.2, 0.16]]
+      .forEach(([w, h, d]) => { put(x + w / 2, w, h, d); x += w + 0.003; });
+    let y = 0;
+    [[0.035, 0.24, 0.17], [0.028, 0.22, 0.16], [0.032, 0.2, 0.15]].forEach(([w, h, d]) => {
+      const b = new Group(); rbox(h, w, d, 0.003, mats[k++ % mats.length], 0, w / 2, 0, b);
+      b.position.set(x + 0.15, bookBase.y + y, bookBase.z - 0.01); b.rotation.y = 0.08 * (k % 3 - 1); scene.add(b); y += w;
+    });
+  }
+
   // Teclado, ratón, taza, libreta y lámpara.
   rbox(0.44, 0.018, 0.14, 0.006, powderWhite, D.x - 0.02, D.top + 0.009, D.z + 0.12, desk);
   for (let r = 0; r < 4; r++) for (let c = 0; c < 14; c++) rbox(0.024, 0.006, 0.024, 0.003, laminate, D.x - 0.2 + c * 0.029, D.top + 0.02, D.z + 0.075 + r * 0.03, desk);
-  const mugMat = new MeshPhysicalMaterial({ color: '#19c6d0', roughness: 0.3, clearcoat: 0.6 });
-  const mug = cyl(0.04, 0.095, mugMat, 32);
-  mug.position.set(D.x + 0.22, D.top + 0.048, D.z - 0.22); desk.add(mug);
+  const mugMat = new MeshPhysicalMaterial({ color: '#f4f2ee', roughness: 0.3, clearcoat: 0.6 });
+  const mugLogo = new CanvasTexture((() => {
+    const c = document.createElement('canvas'); c.width = 1024; c.height = 384;
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#f4f2ee'; g.fillRect(0, 0, c.width, c.height);
+    // La marca dos veces, para que se vea desde cualquier lado.
+    for (const cx of [256, 768]) {
+      g.save(); g.translate(cx - 70, 70); g.scale(0.5, 0.5);
+      g.fillStyle = '#0a1638';
+      g.beginPath(); g.arc(140, 22, 22, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.roundRect(135, 36, 10, 64, 3); g.fill();
+      g.beginPath(); g.roundRect(0, 96, 278, 196, 64); g.fill();
+      g.fillStyle = '#f4f2ee'; g.beginPath(); g.roundRect(38, 154, 201, 76, 38); g.fill();
+      g.fillStyle = '#08959f'; g.beginPath(); g.roundRect(67, 188, 132, 7, 3.5); g.fill();
+      g.beginPath(); g.arc(199, 191.5, 21.5, 0, Math.PI * 2); g.fill();
+      g.restore();
+      g.font = '650 54px "Outfit Variable", Outfit, sans-serif'; g.textAlign = 'center';
+      g.fillStyle = '#0a1638'; g.fillText('Robot.', cx - 38, 300);
+      g.fillStyle = '#08959f'; g.textAlign = 'left'; g.fillText('logic', cx + 8 - 38 + 0, 300);
+    }
+    g.fillStyle = '#19c6d0'; g.fillRect(0, c.height - 26, c.width, 26);
+    return c;
+  })());
+  mugLogo.colorSpace = SRGBColorSpace; mugLogo.anisotropy = maxAniso;
+  const mugSide = new MeshPhysicalMaterial({ map: mugLogo, roughness: 0.3, clearcoat: 0.6 });
+  const mug = shadowy(new Mesh(new CylinderGeometry(0.04, 0.037, 0.095, 48, 1, false), [mugSide, mugMat, mugMat]));
+  mug.position.set(D.x + 0.66, D.top + 0.048, D.z - 0.2); mug.rotation.y = -Math.PI / 2; desk.add(mug);
   const handle = shadowy(new Mesh(new TorusGeometry(0.025, 0.007, 10, 20), mugMat));
-  handle.position.set(D.x + 0.265, D.top + 0.05, D.z - 0.22); desk.add(handle);
+  handle.position.set(D.x + 0.705, D.top + 0.05, D.z - 0.2); desk.add(handle);
   scene.add(desk);
   // ---------- Más oficina: vistas, estantería, pizarra, lámparas y segunda mesa ----------
   // Vista exterior del ventanal: cielo claro y árboles desenfocados.
@@ -455,27 +506,27 @@ export function createCell(canvas: HTMLCanvasElement, base: string, onReady: () 
   rug.castShadow = false;
 
 
-  // Pizarra con el mapa de un proceso.
-  const boardTex = canvasTex(1024, (g, s) => {
-    g.fillStyle = '#fbfbfa'; g.fillRect(0, 0, s, s);
-    g.strokeStyle = '#0a1638'; g.lineWidth = 6; g.lineCap = 'round';
-    const box = (x: number, y: number, w: number, h: number, c = '#0a1638') => { g.strokeStyle = c; g.strokeRect(x, y, w, h); };
-    box(80, 240, 200, 120); box(420, 240, 200, 120, '#08959f'); box(760, 240, 200, 120);
-    box(420, 560, 200, 120);
-    g.strokeStyle = '#0a1638';
-    [[280, 300, 420, 300], [620, 300, 760, 300], [520, 360, 520, 560]].forEach(([a, b, c, d]) => { g.beginPath(); g.moveTo(a, b); g.lineTo(c, d); g.stroke(); });
-    g.fillStyle = '#0a1638'; g.font = '600 40px "Inter Variable", Inter, sans-serif';
-    g.fillText('Entrada', 110, 312); g.fillText('Salida', 800, 312); g.fillText('Revisión', 440, 632);
-    g.fillStyle = '#08959f'; g.fillText('Lógica', 455, 312);
-    g.fillStyle = '#0a1638'; g.font = '600 64px "Outfit Variable", Outfit, sans-serif'; g.fillText('Proceso actual', 80, 140);
-    g.strokeStyle = '#19c6d0'; g.lineWidth = 10; g.beginPath(); g.moveTo(80, 170); g.lineTo(520, 170); g.stroke();
-  }, true);
-  boardTex.wrapS = boardTex.wrapT = ClampToEdgeWrapping;
-  const board = new Mesh(new PlaneGeometry(1.8, 1.0), new MeshStandardMaterial({ map: boardTex, roughness: 0.3 }));
-  board.position.set(-2.9, FLOOR + 1.55, -4.085);
+  // Pizarra blanca: los cuatro pasos escritos a rotulador. El paso del que se habla se rodea.
+  const boardCanvas = document.createElement('canvas'); boardCanvas.width = 2304; boardCanvas.height = 1280;
+  const boardTex = new CanvasTexture(boardCanvas); boardTex.colorSpace = SRGBColorSpace; boardTex.anisotropy = maxAniso;
+  const board = new Mesh(new PlaneGeometry(BOARD.w, BOARD.h), new MeshPhysicalMaterial({ map: boardTex, roughness: 0.25, clearcoat: 0.5, clearcoatRoughness: 0.2 }));
+  board.position.set(BOARD.x, BOARD.y, BOARD.z);
   scene.add(board);
-  rbox(1.84, 1.04, 0.02, 0.006, aluminium, -2.9, FLOOR + 1.55, -4.098, scene);
-  rbox(0.6, 0.03, 0.06, 0.005, aluminium, -2.9, FLOOR + 1.03, -4.07, scene);
+  rbox(BOARD.w + 0.04, BOARD.h + 0.04, 0.02, 0.006, aluminium, BOARD.x, BOARD.y, BOARD.z - 0.013, scene);
+  rbox(0.7, 0.025, 0.06, 0.005, aluminium, BOARD.x, BOARD.y - BOARD.h / 2 - 0.03, BOARD.z + 0.02, scene);
+  [['#0a1638', -0.2], ['#08959f', -0.12], ['#c2412d', -0.04]].forEach(([c, dx]) => {
+    const m = cyl(0.009, 0.12, new MeshPhysicalMaterial({ color: c as string, roughness: 0.4 }), 16);
+    m.rotation.z = Math.PI / 2; m.position.set(BOARD.x + (dx as number), BOARD.y - BOARD.h / 2 - 0.006, BOARD.z + 0.03); scene.add(m);
+  });
+  frames.board = { mesh: board, w: BOARD.w, h: BOARD.h };
+  let boardStep = -1;
+  function setStep(i: number) {
+    if (i === boardStep) return;
+    boardStep = i;
+    drawBoard(boardCanvas.getContext('2d')!, i, () => { boardTex.needsUpdate = true; dirty = true; });
+    boardTex.needsUpdate = true;
+  }
+  setStep(0);
 
   // Cuadro con el logo en la pared lateral... en la pared del fondo, junto a la estantería.
   const printTex = canvasTex(512, (g, s) => {
@@ -689,6 +740,35 @@ export function createCell(canvas: HTMLCanvasElement, base: string, onReady: () 
   rbox(tb.w - 0.1, 0.03, tb.d - 0.1, 0.004, paintedWhite, tb.x, FLOOR + 0.2, tb.z, table);
   scene.add(table);
 
+  // ---------- Peana del brazo: acero pintado en blanco, aro cian y placa con la marca ----------
+  const pedestal = new Group();
+  const pedestalMat = new MeshPhysicalMaterial({ color: '#eceef1', roughness: 0.42, metalness: 0.15, clearcoat: 0.35, clearcoatRoughness: 0.3 });
+  rbox(0.96, 0.68, 0.96, 0.05, pedestalMat, 0, FLOOR + 0.34 + 0.012, 0, pedestal);
+  rbox(1.04, 0.024, 1.04, 0.008, darkAlu, 0, FLOOR + 0.012, 0, pedestal);
+  const ringMat = new MeshStandardMaterial({ color: '#19e3ee', emissive: new Color('#19e3ee'), emissiveIntensity: 0.9, roughness: 0.4 });
+  rbox(0.9, 0.016, 0.9, 0.006, ringMat, 0, FLOOR + 0.69, 0, pedestal);
+  rbox(0.82, 0.03, 0.82, 0.01, darkAlu, 0, FLOOR + 0.71, 0, pedestal);
+  const plateTex = canvasTex(512, (g, sz) => {
+    g.fillStyle = '#0a1638'; g.beginPath(); g.roundRect(0, 0, sz, sz, 40); g.fill();
+    const k = sz * 0.46 / 292; g.save(); g.translate(sz * 0.27, sz * 0.14); g.scale(k, k);
+    g.fillStyle = '#f4f2ee';
+    g.beginPath(); g.arc(140, 22, 22, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.roundRect(135, 36, 10, 64, 3); g.fill();
+    g.beginPath(); g.roundRect(0, 96, 278, 196, 64); g.fill();
+    g.fillStyle = '#0a1638'; g.beginPath(); g.roundRect(38, 154, 201, 76, 38); g.fill();
+    g.fillStyle = '#19e3ee'; g.beginPath(); g.roundRect(67, 188, 132, 7, 3.5); g.fill();
+    g.beginPath(); g.arc(199, 191.5, 21.5, 0, Math.PI * 2); g.fill();
+    g.restore();
+    g.font = '600 66px "Outfit Variable", Outfit, sans-serif'; g.textAlign = 'center';
+    g.fillStyle = '#f4f2ee'; g.fillText('Robot.logic', sz / 2, sz * 0.84);
+  }, true);
+  plateTex.wrapS = plateTex.wrapT = ClampToEdgeWrapping;
+  const plateMat = new MeshStandardMaterial({ map: plateTex, roughness: 0.45, transparent: true });
+  for (const [x, z, ry] of [[0.481, 0, Math.PI / 2], [0, 0.481, 0], [-0.481, 0, -Math.PI / 2], [0, -0.481, Math.PI]] as const) {
+    const plate = new Mesh(new PlaneGeometry(0.34, 0.34), plateMat);
+    plate.position.set(x, FLOOR + 0.38, z); plate.rotation.y = ry; pedestal.add(plate);
+  }
+
   // ---------- Brazo ----------
   const links: Record<string, Object3D> = {};
   let ready = false;
@@ -703,6 +783,8 @@ export function createCell(canvas: HTMLCanvasElement, base: string, onReady: () 
       m.receiveShadow = true;
       const mat = m.material as MeshStandardMaterial;
       const role = mat.name.split('.')[0];
+      // La peana del modelo se sustituye por una más limpia (abajo).
+      if (/^base_(plinth|label|night|accenttext|accent)/.test(m.name) || (m.parent && /^base_(plinth|label|night|accenttext|accent)/.test(m.parent.name))) { m.visible = false; return; }
       const set = (hex: string, r: number, metal = 0) => { mat.color.set(hex); mat.roughness = r; mat.metalness = metal; };
       if (role === 'shell') set('#f1eee9', 0.34);
       else if (role === 'dark') set('#15171d', 0.5, 0.1);
@@ -717,6 +799,7 @@ export function createCell(canvas: HTMLCanvasElement, base: string, onReady: () 
       }
     });
     scene.add(gltf.scene);
+    scene.add(pedestal);
     ready = true;
     dirty = true;
     onReady();
