@@ -1,28 +1,29 @@
-// La célula robotizada de Robot.logic en 3D: brazo, jaula, cinta, cajas, mesa y armario de control.
-// La escena no decide nada por sí misma: recibe un estado (cámara, objetivo del brazo, dónde está la caja) y lo dibuja.
+// La oficina de Robot.logic en 3D: un escritorio con el monitor y, al lado, la célula con el brazo, la cinta,
+// la mesa y las cajas. La escena no decide nada: recibe un estado (cámara, brazo, caja, pantalla) y lo dibuja.
 import {
-  ACESFilmicToneMapping, AmbientLight, CanvasTexture, Color, CylinderGeometry, DirectionalLight,
-  Fog, Group, MathUtils, Mesh, MeshPhysicalMaterial,
-  MeshStandardMaterial, Object3D, PerspectiveCamera, PlaneGeometry, PMREMGenerator, RepeatWrapping, Scene,
-  SRGBColorSpace, Vector3, WebGLRenderer,
+  ACESFilmicToneMapping, AmbientLight, CanvasTexture, ClampToEdgeWrapping, Color, CylinderGeometry, DirectionalLight,
+  Fog, Group, HemisphereLight, MathUtils, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, Object3D,
+  PerspectiveCamera, PlaneGeometry, PMREMGenerator, RepeatWrapping, Scene, SphereGeometry, SRGBColorSpace,
+  TextureLoader, TorusGeometry, Vector3, WebGLRenderer,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { drawScreen, SCREEN_W, SCREEN_H, type ScreenName } from './screens';
 
 // Geometría del brazo, en metros, medida sobre el modelo CAD.
 const A2 = { r: 0.33, y: 1.33 };
 const L2 = 1.39;
 const L3 = Math.hypot(1.42, 0.06);
 const PHI3 = Math.atan2(0.06, 1.42);
-export const TOOL = 0.83; // de la muñeca a la base del útil de agarre
-const FLOOR = -0.097;
+export const TOOL = 0.83;
+export const FLOOR = -0.097;
 const UP = new Vector3(0, 1, 0);
 const rad = MathUtils.degToRad;
 const deg = MathUtils.radToDeg;
 
-export interface ArmTarget { yaw: number; reach: number; height: number } // grados, metros, metros (punta del útil)
+export interface ArmTarget { yaw: number; reach: number; height: number }
 export interface Joints { a1: number; a2: number; a3: number; a5: number; reachable: boolean }
 
 export function solve(t: ArmTarget): Joints {
@@ -38,72 +39,63 @@ export function solve(t: ArmTarget): Joints {
   const a3 = PHI3 - a2 - beta;
   return { a1: t.yaw, a2: deg(a2), a3: deg(a3), a5: -deg(a2 + a3), reachable };
 }
-
-/** Punta del útil en coordenadas de la escena (y hacia arriba). */
 export function toolPoint(t: ArmTarget, out = new Vector3()) {
   const a = rad(t.yaw);
   return out.set(t.reach * Math.cos(a), t.height, -t.reach * Math.sin(a));
 }
-
-/** Objetivo del brazo para dejar la punta del útil en un punto de la escena. */
 export function targetFor(p: { x: number; y: number; z: number }): ArmTarget {
   return { yaw: deg(Math.atan2(-p.z, p.x)), reach: Math.hypot(p.x, p.z), height: p.y };
 }
 
-// Distribución de la célula.
+// Distribución.
 export const LAYOUT = {
   conveyor: { x: 2.25, z0: -2.6, z1: 2.6, top: 0.78, width: 0.95 },
   table: { x: 0.35, z: -2.15, top: 0.62, w: 1.5, d: 0.95 },
   box: { w: 0.92, h: 0.36, d: 0.68 },
+  desk: { x: -4.4, z: 1.7, top: FLOOR + 0.75, w: 1.6, d: 0.8 },
 };
 const B = LAYOUT.box;
-export const BOX_ON_CONVEYOR = new Vector3(LAYOUT.conveyor.x, LAYOUT.conveyor.top + B.h, 1.25); // punto superior de la caja
+const D = LAYOUT.desk;
+export const BOX_ON_CONVEYOR = new Vector3(LAYOUT.conveyor.x, LAYOUT.conveyor.top + B.h, 1.25);
 export const BOX_ON_TABLE = new Vector3(LAYOUT.table.x, LAYOUT.table.top + B.h, LAYOUT.table.z);
+// Pantalla del monitor, mirando hacia +z.
+export const SCREEN = { w: 0.62, h: 0.62 * SCREEN_H / SCREEN_W, center: new Vector3(D.x, D.top + 0.33, D.z - 0.18) };
 
 export type BoxMode = 'conveyor' | 'held' | 'table';
-export interface CellState {
-  cam: Vector3;
-  look: Vector3;
-  arm: ArmTarget;
-  box: BoxMode;
-  open: number; // 0–1: los proyectos aparecen dentro de la caja
-  up?: Vector3; // vertical de la cámara (para la vista cenital)
-}
+export interface CellState { cam: Vector3; look: Vector3; arm: ArmTarget; box: BoxMode; open: number; up?: Vector3; screen: ScreenName }
 
-const C = {
-  night: '#010520', panel: '#0a1638', shell: '#e9e4dc', dark: '#0b0d14', metal: '#8f97a3', cyan: '#19e3ee', mesh: '#9fb3d9',
-};
-
-export function createCell(canvas: HTMLCanvasElement, modelUrl: string, onReady: () => void) {
+export function createCell(canvas: HTMLCanvasElement, base: string, onReady: () => void) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = true;
 
   const scene = new Scene();
-  const night = new Color(C.night);
-  scene.background = night;
-  scene.fog = new Fog(night, 12, 30);
+  const bg = new Color('#eef0f3');
+  scene.background = bg;
+  scene.fog = new Fog(bg, 14, 30);
   const pmrem = new PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.55;
+  scene.environmentIntensity = 0.9;
 
-  const camera = new PerspectiveCamera(34, 1, 0.05, 80);
+  const camera = new PerspectiveCamera(34, 1, 0.02, 80);
 
-  const key = new DirectionalLight(0xfff4ea, 2.4);
-  key.position.set(-5, 9, 6);
-  key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048);
-  Object.assign(key.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 1, far: 30 });
-  key.shadow.bias = -0.0004;
-  key.shadow.normalBias = 0.02;
-  const rim = new DirectionalLight(0x40d8ff, 1.8);
-  rim.position.set(5, 4, -7);
-  scene.add(key, rim, new AmbientLight(0x6f86c8, 0.4));
+  // Luz de oficina: cielo claro, sol entrando por el ventanal y un relleno suave.
+  scene.add(new HemisphereLight(0xffffff, 0xd9d4cc, 1.1));
+  const sun = new DirectionalLight(0xfff3e2, 2.6);
+  sun.position.set(-9, 8, 5);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -8, right: 6, top: 6, bottom: -6, near: 1, far: 30 });
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.02;
+  const fill = new DirectionalLight(0xe6f2ff, 0.6);
+  fill.position.set(6, 5, 8);
+  scene.add(sun, fill, new AmbientLight(0xffffff, 0.15));
 
-  // ---------- Materiales realistas (texturas generadas en el navegador) ----------
+  // ---------- Texturas generadas ----------
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
   function canvasTex(size: number, draw: (g: CanvasRenderingContext2D, s: number) => void, color = false) {
     const c = document.createElement('canvas');
@@ -116,7 +108,6 @@ export function createCell(canvas: HTMLCanvasElement, modelUrl: string, onReady:
     return t;
   }
   const rand = (() => { let x = 1234567; return () => ((x = (x * 16807) % 2147483647) / 2147483647); })();
-  // Metal cepillado: vetas horizontales finas.
   const brushed = canvasTex(512, (g, s) => {
     g.fillStyle = '#8a8a8a'; g.fillRect(0, 0, s, s);
     for (let i = 0; i < 2600; i++) {
@@ -126,31 +117,53 @@ export function createCell(canvas: HTMLCanvasElement, modelUrl: string, onReady:
       g.beginPath(); g.moveTo(rand() * s, y); g.lineTo(rand() * s + l, y + (rand() - 0.5) * 1.5); g.stroke();
     }
   });
-  // Grano fino para plásticos y lacados.
   const grain = canvasTex(256, (g, s) => {
     const d = g.createImageData(s, s);
     for (let i = 0; i < d.data.length; i += 4) { const v = 120 + rand() * 40; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; }
     g.putImageData(d, 0, 0);
   });
-  // Hormigón pulido: manchas suaves y poros.
-  const concrete = canvasTex(1024, (g, s) => {
-    g.fillStyle = '#4a4d55'; g.fillRect(0, 0, s, s);
-    for (let i = 0; i < 900; i++) {
-      const r = 10 + rand() * 90, v = 60 + rand() * 30;
-      g.fillStyle = `rgba(${v},${v + 2},${v + 8},0.06)`;
-      g.beginPath(); g.arc(rand() * s, rand() * s, r, 0, Math.PI * 2); g.fill();
+  // Roble claro para el suelo: tablas con veta.
+  const oak = canvasTex(1024, (g, s) => {
+    const plank = s / 8;
+    for (let i = 0; i < 8; i++) {
+      const v = 200 + rand() * 16;
+      g.fillStyle = `rgb(${v}, ${Math.round(v * 0.87)}, ${Math.round(v * 0.72)})`;
+      g.fillRect(0, i * plank, s, plank);
+      for (let k = 0; k < 70; k++) {
+        const y = i * plank + rand() * plank;
+        g.strokeStyle = `rgba(120, 85, 50, ${0.03 + rand() * 0.06})`;
+        g.lineWidth = 0.6 + rand() * 1.4;
+        g.beginPath(); g.moveTo(0, y);
+        for (let x = 0; x <= s; x += 64) g.lineTo(x, y + Math.sin(x * 0.01 + k) * 2);
+        g.stroke();
+      }
+      g.fillStyle = 'rgba(90, 65, 40, .3)'; g.fillRect(0, i * plank, s, 1.5);
+      g.fillRect(rand() * s, i * plank, 1.5, plank);
     }
-    for (let i = 0; i < 9000; i++) { const v = rand() < 0.5 ? 30 : 110; g.fillStyle = `rgba(${v},${v},${v},0.25)`; g.fillRect(rand() * s, rand() * s, 1.2, 1.2); }
+  }, true);
+  const wood = canvasTex(512, (g, s) => {
+    g.fillStyle = '#e6d6bf'; g.fillRect(0, 0, s, s);
+    for (let k = 0; k < 120; k++) {
+      const y = rand() * s;
+      g.strokeStyle = `rgba(150, 110, 70, ${0.04 + rand() * 0.06})`; g.lineWidth = 0.8 + rand() * 1.5;
+      g.beginPath(); g.moveTo(0, y); for (let x = 0; x <= s; x += 32) g.lineTo(x, y + Math.sin(x * 0.02 + k) * 1.5); g.stroke();
+    }
   }, true);
 
-  const aluminium = new MeshPhysicalMaterial({ color: '#c9ced6', metalness: 1, roughness: 0.38, roughnessMap: brushed, anisotropy: 0.7, envMapIntensity: 1.2 });
-  const darkAlu = new MeshPhysicalMaterial({ color: '#3a404b', metalness: 0.9, roughness: 0.42, roughnessMap: brushed, anisotropy: 0.5 });
-  const chrome = new MeshPhysicalMaterial({ color: '#d7dbe2', metalness: 1, roughness: 0.16, envMapIntensity: 1.4 });
-  const rubber = new MeshStandardMaterial({ color: '#111216', roughness: 0.9, metalness: 0 });
-  const powder = new MeshPhysicalMaterial({ color: C.panel, metalness: 0.25, roughness: 0.48, roughnessMap: grain, clearcoat: 0.25, clearcoatRoughness: 0.4 });
-  const laminate = new MeshPhysicalMaterial({ color: '#d9dbde', metalness: 0, roughness: 0.55, roughnessMap: grain, clearcoat: 0.15, clearcoatRoughness: 0.5 });
-  const crateMat = new MeshPhysicalMaterial({ color: '#0f2259', metalness: 0, roughness: 0.42, roughnessMap: grain, clearcoat: 0.3, clearcoatRoughness: 0.35, sheen: 0.2, sheenColor: new Color('#3a5bb0') });
-  const crateDark = new MeshStandardMaterial({ color: '#050a1c', roughness: 0.8 });
+  // ---------- Materiales ----------
+  const aluminium = new MeshPhysicalMaterial({ color: '#c9ced6', metalness: 1, roughness: 0.38, roughnessMap: brushed, anisotropy: 0.7 });
+  const darkAlu = new MeshPhysicalMaterial({ color: '#4a505b', metalness: 0.9, roughness: 0.42, roughnessMap: brushed, anisotropy: 0.5 });
+  const chrome = new MeshPhysicalMaterial({ color: '#d7dbe2', metalness: 1, roughness: 0.16 });
+  const rubber = new MeshStandardMaterial({ color: '#1a1b1f', roughness: 0.9 });
+  const powderNavy = new MeshPhysicalMaterial({ color: '#0a1638', metalness: 0.25, roughness: 0.48, roughnessMap: grain, clearcoat: 0.25, clearcoatRoughness: 0.4 });
+  const powderWhite = new MeshPhysicalMaterial({ color: '#f2f2f0', metalness: 0.1, roughness: 0.45, roughnessMap: grain, clearcoat: 0.2 });
+  const laminate = new MeshPhysicalMaterial({ color: '#e3e5e8', roughness: 0.55, roughnessMap: grain, clearcoat: 0.15, clearcoatRoughness: 0.5 });
+  const crateMat = new MeshPhysicalMaterial({ color: '#173a8c', roughness: 0.42, roughnessMap: grain, clearcoat: 0.3, clearcoatRoughness: 0.35 });
+  const crateDark = new MeshStandardMaterial({ color: '#07112e', roughness: 0.8 });
+  const wallMat = new MeshStandardMaterial({ color: '#f4f2ee', roughness: 0.92 });
+  const blackPlastic = new MeshPhysicalMaterial({ color: '#16181d', roughness: 0.35, clearcoat: 0.4, clearcoatRoughness: 0.3 });
+  const cyanLed = new MeshStandardMaterial({ color: '#19e3ee', emissive: new Color('#19e3ee'), emissiveIntensity: 1.6 });
+
   const shadowy = <T extends Mesh>(m: T) => { m.castShadow = true; m.receiveShadow = true; return m; };
   const rbox = (w: number, h: number, d: number, r: number, mat: MeshStandardMaterial, x = 0, y = 0, z = 0, parent?: Object3D) => {
     const m = shadowy(new Mesh(new RoundedBoxGeometry(w, h, d, 3, Math.min(r, w / 2 - 1e-4, h / 2 - 1e-4, d / 2 - 1e-4)), mat));
@@ -159,30 +172,41 @@ export function createCell(canvas: HTMLCanvasElement, modelUrl: string, onReady:
     return m;
   };
   const cyl = (r: number, h: number, mat: MeshStandardMaterial, seg = 24) => shadowy(new Mesh(new CylinderGeometry(r, r, h, seg), mat));
-  // Pata niveladora: husillo, tuerca y base de goma.
   function foot(parent: Object3D, x: number, z: number, top: number) {
     const rod = cyl(0.009, top - FLOOR - 0.03, chrome, 12); rod.position.set(x, (top + FLOOR + 0.03) / 2, z);
     const nut = cyl(0.016, 0.012, chrome, 6); nut.position.set(x, top - 0.006, z);
-    const base = cyl(0.035, 0.022, rubber, 28); base.position.set(x, FLOOR + 0.011, z);
-    parent.add(rod, nut, base);
+    const pad = cyl(0.035, 0.022, rubber, 28); pad.position.set(x, FLOOR + 0.011, z);
+    parent.add(rod, nut, pad);
   }
 
-  // ---------- Suelo ----------
-  const floorMat = new MeshPhysicalMaterial({ color: '#1a1f2c', map: concrete, roughness: 0.62, roughnessMap: grain, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.55, envMapIntensity: 0.35 });
-  concrete.repeat.set(10, 10);
-  grain.repeat.set(1, 1);
-  const floor = new Mesh(new PlaneGeometry(60, 60), floorMat);
+  // ---------- Sala ----------
+  oak.repeat.set(9, 9);
+  const floor = new Mesh(new PlaneGeometry(40, 40), new MeshPhysicalMaterial({ map: oak, roughness: 0.55, roughnessMap: grain, clearcoat: 0.3, clearcoatRoughness: 0.4 }));
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = FLOOR;
   floor.receiveShadow = true;
   scene.add(floor);
-  // Marca de la zona de trabajo pintada en el suelo, en cian.
-  const tapeMat = new MeshStandardMaterial({ color: C.cyan, roughness: 0.7, emissive: new Color(C.cyan), emissiveIntensity: 0.12 });
+  const backWall = new Mesh(new PlaneGeometry(16, 3.4), wallMat);
+  backWall.position.set(-1, FLOOR + 1.7, -4.1);
+  backWall.receiveShadow = true;
+  const sideWall = new Mesh(new PlaneGeometry(10, 3.4), wallMat);
+  sideWall.rotation.y = Math.PI / 2;
+  sideWall.position.set(-7.2, FLOOR + 1.7, 0.9);
+  sideWall.receiveShadow = true;
+  scene.add(backWall, sideWall);
+  const glass = new Mesh(new PlaneGeometry(5.2, 2.2), new MeshStandardMaterial({ color: '#ffffff', emissive: new Color('#eaf4ff'), emissiveIntensity: 1.1 }));
+  glass.rotation.y = Math.PI / 2;
+  glass.position.set(-7.19, FLOOR + 1.6, 0.9);
+  scene.add(glass);
+  for (let i = 0; i <= 4; i++) rbox(0.06, 2.3, 0.06, 0.01, powderWhite, -7.15, FLOOR + 1.6, 0.9 - 2.6 + i * 1.3, scene);
+  rbox(0.08, 0.06, 5.3, 0.01, powderWhite, -7.15, FLOOR + 2.73, 0.9, scene);
+  rbox(0.08, 0.06, 5.3, 0.01, powderWhite, -7.15, FLOOR + 0.47, 0.9, scene);
+  rbox(16, 0.08, 0.015, 0.004, powderWhite, -1, FLOOR + 0.04, -4.09, scene);
+  const tapeMat = new MeshStandardMaterial({ color: '#19c6d0', roughness: 0.7 });
   const zone = { x0: -1.6, x1: 3.1, z0: -2.95, z1: 2.95, w: 0.06 };
   ([[zone.x0, zone.z0, zone.x1, zone.z0], [zone.x1, zone.z0, zone.x1, zone.z1], [zone.x1, zone.z1, zone.x0, zone.z1], [zone.x0, zone.z1, zone.x0, zone.z0]] as const)
     .forEach(([ax, az, bx, bz]) => {
-      const len = Math.hypot(bx - ax, bz - az) + zone.w;
-      const tape = new Mesh(new PlaneGeometry(len, zone.w), tapeMat);
+      const tape = new Mesh(new PlaneGeometry(Math.hypot(bx - ax, bz - az) + zone.w, zone.w), tapeMat);
       tape.rotation.x = -Math.PI / 2;
       tape.rotation.z = -Math.atan2(bz - az, bx - ax);
       tape.position.set((ax + bx) / 2, FLOOR + 0.001, (az + bz) / 2);
@@ -190,21 +214,82 @@ export function createCell(canvas: HTMLCanvasElement, modelUrl: string, onReady:
       scene.add(tape);
     });
 
+  // ---------- Escritorio con monitor ----------
+  const desk = new Group();
+  rbox(D.w, 0.03, D.d, 0.008, new MeshPhysicalMaterial({ map: wood, roughness: 0.5, clearcoat: 0.3, clearcoatRoughness: 0.35 }), D.x, D.top - 0.015, D.z, desk);
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) rbox(0.05, D.top - FLOOR - 0.03, 0.05, 0.01, powderWhite, D.x + sx * (D.w / 2 - 0.08), (D.top + FLOOR) / 2 - 0.015, D.z + sz * (D.d / 2 - 0.1), desk);
+    rbox(0.05, 0.05, D.d - 0.15, 0.01, powderWhite, D.x + sx * (D.w / 2 - 0.08), D.top - 0.06, D.z, desk);
+  }
+  rbox(D.w - 0.2, 0.05, 0.05, 0.01, powderWhite, D.x, D.top - 0.06, D.z - D.d / 2 + 0.1, desk);
+  const S = SCREEN;
+  rbox(0.24, 0.012, 0.18, 0.006, darkAlu, S.center.x, D.top + 0.006, S.center.z - 0.04, desk);
+  rbox(0.05, 0.2, 0.03, 0.008, darkAlu, S.center.x, D.top + 0.11, S.center.z - 0.06, desk);
+  rbox(S.w + 0.022, S.h + 0.022, 0.025, 0.006, blackPlastic, S.center.x, S.center.y, S.center.z - 0.013, desk);
+  const screenCanvas = document.createElement('canvas');
+  screenCanvas.width = SCREEN_W; screenCanvas.height = SCREEN_H;
+  const screenTex = new CanvasTexture(screenCanvas);
+  screenTex.colorSpace = SRGBColorSpace;
+  screenTex.anisotropy = maxAniso;
+  screenTex.wrapS = screenTex.wrapT = ClampToEdgeWrapping;
+  const screen = new Mesh(new PlaneGeometry(S.w, S.h), new MeshStandardMaterial({ color: '#000000', emissive: new Color('#ffffff'), emissiveMap: screenTex, emissiveIntensity: 1, roughness: 0.3 }));
+  screen.position.copy(S.center);
+  desk.add(screen);
+  let currentScreen = '';
+  function setScreen(name: ScreenName) {
+    if (name === currentScreen) return;
+    currentScreen = name;
+    drawScreen(screenCanvas.getContext('2d')!, name, base, () => { if (currentScreen === name) { screenTex.needsUpdate = true; dirty = true; } });
+    screenTex.needsUpdate = true;
+    dirty = true;
+  }
+  // Teclado, ratón, taza, libreta y lámpara.
+  rbox(0.44, 0.018, 0.14, 0.006, powderWhite, D.x - 0.02, D.top + 0.009, D.z + 0.12, desk);
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 14; c++) rbox(0.024, 0.006, 0.024, 0.003, laminate, D.x - 0.2 + c * 0.029, D.top + 0.02, D.z + 0.075 + r * 0.03, desk);
+  rbox(0.06, 0.022, 0.1, 0.02, powderWhite, D.x + 0.3, D.top + 0.011, D.z + 0.13, desk);
+  const mugMat = new MeshPhysicalMaterial({ color: '#19c6d0', roughness: 0.3, clearcoat: 0.6 });
+  const mug = cyl(0.04, 0.095, mugMat, 32);
+  mug.position.set(D.x - 0.42, D.top + 0.048, D.z - 0.12); desk.add(mug);
+  const handle = shadowy(new Mesh(new TorusGeometry(0.025, 0.007, 10, 20), mugMat));
+  handle.position.set(D.x - 0.375, D.top + 0.05, D.z - 0.12); desk.add(handle);
+  rbox(0.21, 0.012, 0.29, 0.004, powderNavy, D.x - 0.55, D.top + 0.006, D.z + 0.12, desk).rotation.y = 0.15;
+  const lampBase = cyl(0.07, 0.015, darkAlu, 32); lampBase.position.set(D.x + 0.64, D.top + 0.008, D.z - 0.24); desk.add(lampBase);
+  rbox(0.018, 0.42, 0.018, 0.006, darkAlu, D.x + 0.64, D.top + 0.22, D.z - 0.22, desk).rotation.x = 0.25;
+  rbox(0.18, 0.03, 0.08, 0.012, darkAlu, D.x + 0.58, D.top + 0.43, D.z - 0.14, desk).rotation.y = 0.4;
+  const chair = new Group();
+  rbox(0.48, 0.07, 0.46, 0.03, blackPlastic, 0, 0.47, 0, chair);
+  rbox(0.46, 0.5, 0.05, 0.04, blackPlastic, 0, 0.8, 0.23, chair);
+  const post = cyl(0.025, 0.36, chrome, 16); post.position.y = 0.26; chair.add(post);
+  for (let i = 0; i < 5; i++) {
+    const leg = rbox(0.3, 0.025, 0.04, 0.01, blackPlastic, 0, 0.08, 0, chair);
+    leg.rotation.y = i * Math.PI * 2 / 5; leg.translateX(0.15);
+  }
+  chair.position.set(D.x + 1.05, FLOOR, D.z + 0.55);
+  chair.rotation.y = -0.9;
+  scene.add(desk, chair);
+  const pot = cyl(0.17, 0.4, new MeshPhysicalMaterial({ color: '#f4f2ee', roughness: 0.6 }), 32);
+  pot.position.set(D.x - 1.3, FLOOR + 0.2, D.z - 0.5); scene.add(pot);
+  const leafMat = new MeshStandardMaterial({ color: '#4e7a4e', roughness: 0.6 });
+  for (let i = 0; i < 14; i++) {
+    const leaf = shadowy(new Mesh(new SphereGeometry(0.13, 16, 10), leafMat));
+    leaf.scale.set(0.5, 1.4, 0.18);
+    const a = i * 2.4;
+    leaf.position.set(pot.position.x + Math.cos(a) * 0.12, FLOOR + 0.55 + (i % 5) * 0.1, pot.position.z + Math.sin(a) * 0.12);
+    leaf.rotation.set(Math.cos(a) * 0.6, a, Math.sin(a) * 0.6);
+    scene.add(leaf);
+  }
+
   // ---------- Cinta de rodillos ----------
   const conv = new Group();
   const cv = LAYOUT.conveyor;
   const len = cv.z1 - cv.z0, zc = (cv.z0 + cv.z1) / 2;
-  const profileH = 0.13;
   for (const side of [-1, 1]) {
     const x = cv.x + side * (cv.width / 2 + 0.025);
-    rbox(0.05, profileH, len, 0.006, aluminium, x, cv.top - 0.045, zc, conv);
-    // Ranura del perfil de aluminio.
+    rbox(0.05, 0.13, len, 0.006, aluminium, x, cv.top - 0.045, zc, conv);
     rbox(0.004, 0.012, len - 0.01, 0.001, darkAlu, x + side * 0.025, cv.top - 0.045, zc, conv);
-    // Guía lateral sobre soportes.
     rbox(0.012, 0.05, len - 0.1, 0.004, darkAlu, x - side * 0.004, cv.top + 0.075, zc, conv);
     for (let z = cv.z0 + 0.3; z < cv.z1; z += 0.8) rbox(0.016, 0.07, 0.03, 0.003, chrome, x, cv.top + 0.03, z, conv);
   }
-  // Patas con travesaños.
   for (let z = cv.z0 + 0.25; z <= cv.z1 - 0.2; z += (len - 0.45) / 3) {
     const legTop = cv.top - 0.11;
     for (const side of [-1, 1]) {
@@ -215,7 +300,6 @@ export function createCell(canvas: HTMLCanvasElement, modelUrl: string, onReady:
     rbox(cv.width - 0.02, 0.04, 0.04, 0.005, aluminium, cv.x, FLOOR + 0.28, z, conv);
   }
   rbox(0.04, 0.04, len - 0.5, 0.005, aluminium, cv.x, FLOOR + 0.28, zc, conv);
-  // Rodillos cromados con eje.
   const rollerGeo = new CylinderGeometry(0.03, 0.03, cv.width - 0.02, 32);
   const axleGeo = new CylinderGeometry(0.007, 0.007, cv.width + 0.04, 8);
   for (let z = cv.z0 + 0.05; z < cv.z1; z += 0.09) {
@@ -228,62 +312,99 @@ export function createCell(canvas: HTMLCanvasElement, modelUrl: string, onReady:
     a.position.copy(r.position);
     conv.add(r, a);
   }
-  // Motorreductor en un extremo y sensor de presencia con piloto cian.
-  const motor = rbox(0.22, 0.2, 0.26, 0.02, darkAlu, cv.x + cv.width / 2 + 0.17, cv.top - 0.16, cv.z1 - 0.25, conv);
+  rbox(0.22, 0.2, 0.26, 0.02, darkAlu, cv.x + cv.width / 2 + 0.17, cv.top - 0.16, cv.z1 - 0.25, conv);
   const motorCan = cyl(0.075, 0.24, darkAlu, 32); motorCan.rotation.z = Math.PI / 2; motorCan.position.set(cv.x + cv.width / 2 + 0.38, cv.top - 0.16, cv.z1 - 0.25); conv.add(motorCan);
-  void motor;
   const sensor = rbox(0.03, 0.05, 0.03, 0.004, darkAlu, cv.x - cv.width / 2 - 0.05, cv.top + 0.12, 0.55, conv);
-  const led = new Mesh(new CylinderGeometry(0.006, 0.006, 0.004, 12), new MeshStandardMaterial({ color: C.cyan, emissive: new Color(C.cyan), emissiveIntensity: 2 }));
+  const led = new Mesh(new CylinderGeometry(0.006, 0.006, 0.004, 12), cyanLed);
   led.rotation.z = Math.PI / 2; led.position.set(sensor.position.x - 0.016, sensor.position.y + 0.01, sensor.position.z); conv.add(led);
   scene.add(conv);
 
-  // ---------- Cajas de plástico apilables ----------
+  // ---------- Cajas ----------
   const labelTex = canvasTex(512, (g, s) => {
     g.fillStyle = '#f4f1ec'; g.fillRect(0, 0, s, s);
-    g.fillStyle = '#010520'; g.font = '600 92px Outfit Variable, Outfit, sans-serif'; g.textBaseline = 'middle';
+    g.fillStyle = '#0a1638'; g.font = '600 92px "Outfit Variable", Outfit, sans-serif'; g.textBaseline = 'middle';
     g.fillText('Robot.', 40, s * 0.36);
     const w = g.measureText('Robot.').width;
     g.fillStyle = '#0aa9b3'; g.fillText('logic', 40 + w, s * 0.36);
-    g.fillStyle = '#010520';
-    for (let i = 0; i < 38; i++) { const bw = 3 + Math.floor(rand() * 9); g.fillRect(40 + i * 11, s * 0.6, bw > 8 ? 6 : 3, s * 0.26); }
+    g.fillStyle = '#0a1638';
+    for (let i = 0; i < 38; i++) g.fillRect(40 + i * 11, s * 0.6, rand() > 0.5 ? 6 : 3, s * 0.26);
   }, true);
-  labelTex.wrapS = labelTex.wrapT = 1001; // sin repetición
+  labelTex.wrapS = labelTex.wrapT = ClampToEdgeWrapping;
   const labelMat = new MeshStandardMaterial({ map: labelTex, roughness: 0.6 });
   function crate() {
     const g = new Group();
-    const t = 0.022, r = 0.012;
-    const hw = B.w / 2, hd = B.d / 2, hh = B.h / 2;
-    rbox(B.w - 0.02, t, B.d - 0.02, 0.008, crateMat, 0, -hh + t / 2, 0, g); // fondo
+    const t = 0.022, r = 0.012, hw = B.w / 2, hd = B.d / 2, hh = B.h / 2;
+    rbox(B.w - 0.02, t, B.d - 0.02, 0.008, crateMat, 0, -hh + t / 2, 0, g);
     rbox(B.w, B.h - 0.03, t, r, crateMat, 0, -0.015, hd - t / 2, g);
     rbox(B.w, B.h - 0.03, t, r, crateMat, 0, -0.015, -hd + t / 2, g);
     rbox(t, B.h - 0.03, B.d, r, crateMat, hw - t / 2, -0.015, 0, g);
     rbox(t, B.h - 0.03, B.d, r, crateMat, -hw + t / 2, -0.015, 0, g);
-    // Borde superior reforzado.
     rbox(B.w + 0.016, 0.034, 0.036, 0.01, crateMat, 0, hh - 0.017, hd - 0.01, g);
     rbox(B.w + 0.016, 0.034, 0.036, 0.01, crateMat, 0, hh - 0.017, -hd + 0.01, g);
     rbox(0.036, 0.034, B.d + 0.016, 0.01, crateMat, hw - 0.01, hh - 0.017, 0, g);
     rbox(0.036, 0.034, B.d + 0.016, 0.01, crateMat, -hw + 0.01, hh - 0.017, 0, g);
-    // Nervios verticales en las caras largas.
-    for (let i = -3; i <= 3; i++) {
-      for (const s of [-1, 1]) rbox(0.03, B.h - 0.08, 0.012, 0.005, crateMat, i * (B.w / 8), -0.03, s * (hd + 0.004), g);
-    }
-    // Asas en las caras cortas: un hueco oscuro rehundido.
+    for (let i = -3; i <= 3; i++) for (const s of [-1, 1]) rbox(0.03, B.h - 0.08, 0.012, 0.005, crateMat, i * (B.w / 8), -0.03, s * (hd + 0.004), g);
     for (const s of [-1, 1]) rbox(0.008, 0.045, 0.2, 0.02, crateDark, s * (hw + 0.002), hh - 0.075, 0, g);
-    // Etiqueta.
     const label = new Mesh(new PlaneGeometry(0.16, 0.1), labelMat);
     label.position.set(0.25, -0.02, hd + 0.0115);
     g.add(label);
     return g;
   }
-  const projectBox = { group: crate() };
-  scene.add(projectBox.group);
-  const others = [-0.15, -1.55].map(z => {
-    const c = crate();
-    c.position.set(cv.x, cv.top + B.h / 2, z);
-    scene.add(c);
-    return c;
-  });
-  // Pila de cajas vacías junto a la cinta.
+
+  // Caja de proyectos: un objeto por proyecto dentro.
+  const projectBox = crate();
+  const inner = -B.h / 2 + 0.022;
+  // 1. Claqueta: el editor de vídeo.
+  const clap = new Group();
+  const stripes = canvasTex(256, (g, s) => {
+    g.fillStyle = '#16181d'; g.fillRect(0, 0, s, s);
+    g.fillStyle = '#f4f2ee';
+    for (let i = -2; i < 8; i++) { g.beginPath(); g.moveTo(i * 48, 0); g.lineTo(i * 48 + 24, 0); g.lineTo(i * 48 + 64, s); g.lineTo(i * 48 + 40, s); g.fill(); }
+  }, true);
+  stripes.wrapS = stripes.wrapT = ClampToEdgeWrapping;
+  rbox(0.26, 0.018, 0.2, 0.005, blackPlastic, 0, 0.009, 0, clap);
+  const slateTex = canvasTex(512, (g, s) => {
+    g.fillStyle = '#1d2027'; g.fillRect(0, 0, s, s);
+    g.strokeStyle = '#f4f2ee'; g.lineWidth = 6;
+    g.strokeRect(20, 20, s - 40, s - 40);
+    g.beginPath(); g.moveTo(20, s * 0.45); g.lineTo(s - 20, s * 0.45); g.moveTo(s / 2, s * 0.45); g.lineTo(s / 2, s - 20); g.stroke();
+    g.fillStyle = '#f4f2ee'; g.font = '600 46px "Inter Variable", Inter, sans-serif';
+    g.fillText('EDITOR', 44, 110); g.fillText('DE VÍDEO', 44, 170);
+    g.font = '500 34px "Inter Variable", Inter, sans-serif';
+    g.fillText('ESCENA', 44, s * 0.45 + 60); g.fillText('TOMA', s / 2 + 24, s * 0.45 + 60);
+    g.font = '600 80px "Outfit Variable", Outfit, sans-serif';
+    g.fillText('01', 70, s - 60); g.fillText('03', s / 2 + 50, s - 60);
+  }, true);
+  slateTex.wrapS = slateTex.wrapT = ClampToEdgeWrapping;
+  const slate = new Mesh(new PlaneGeometry(0.24, 0.16), new MeshStandardMaterial({ map: slateTex, roughness: 0.6 }));
+  slate.rotation.set(-Math.PI / 2, 0, Math.PI); slate.position.set(0, 0.0185, 0.015); clap.add(slate);
+  rbox(0.26, 0.016, 0.045, 0.004, new MeshStandardMaterial({ map: stripes, roughness: 0.5 }), 0, 0.034, -0.078, clap).rotation.x = -0.35;
+  clap.position.set(-0.27, inner, 0.02);
+  clap.rotation.y = 0.12;
+  // 2. Móvil con un vídeo del canal.
+  const phone = new Group();
+  rbox(0.085, 0.009, 0.175, 0.012, blackPlastic, 0, 0.0045, 0, phone);
+  const phoneTex = new TextureLoader().load(`${base}/media/videos/cinematica.webp`, () => { dirty = true; });
+  phoneTex.colorSpace = SRGBColorSpace;
+  const phoneMat = new MeshStandardMaterial({ color: '#000000', emissive: new Color('#ffffff'), emissiveMap: phoneTex, emissiveIntensity: 0.95, roughness: 0.2 });
+  const phoneScreen = new Mesh(new PlaneGeometry(0.076, 0.162), phoneMat);
+  phoneScreen.rotation.x = -Math.PI / 2; phoneScreen.position.y = 0.0095; phone.add(phoneScreen);
+  phone.position.set(0.02, inner, 0.0);
+  phone.rotation.y = -0.25;
+  // 3. Bombilla: la próxima idea.
+  const bulb = new Group();
+  const glassBulb = shadowy(new Mesh(new SphereGeometry(0.055, 32, 20), new MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.05, transmission: 0.5, thickness: 0.02, emissive: new Color('#bff7fb'), emissiveIntensity: 0.4 })));
+  glassBulb.scale.set(1, 1.15, 1);
+  const neck = cyl(0.03, 0.045, chrome, 24);
+  neck.position.y = -0.07;
+  bulb.add(glassBulb, neck);
+  bulb.rotation.z = Math.PI / 2.2;
+  bulb.position.set(0.28, inner + 0.055, 0.03);
+  projectBox.add(clap, phone, bulb);
+  const items: Object3D[] = [clap, phone, bulb];
+  scene.add(projectBox);
+
+  [-0.15, -1.55].forEach(z => { const c = crate(); c.position.set(cv.x, cv.top + B.h / 2, z); scene.add(c); });
   [0, 1, 2].forEach(i => {
     const c = crate();
     c.position.set(cv.x + 1.0, FLOOR + B.h / 2 + 0.002 + i * (B.h - 0.02), -2.25);
@@ -295,21 +416,21 @@ export function createCell(canvas: HTMLCanvasElement, modelUrl: string, onReady:
   const tb = LAYOUT.table;
   const table = new Group();
   rbox(tb.w, 0.04, tb.d, 0.008, laminate, tb.x, tb.top - 0.02, tb.z, table);
-  rbox(tb.w - 0.04, 0.05, tb.d - 0.04, 0.004, powder, tb.x, tb.top - 0.065, tb.z, table); // bastidor bajo el tablero
+  rbox(tb.w - 0.04, 0.05, tb.d - 0.04, 0.004, powderNavy, tb.x, tb.top - 0.065, tb.z, table);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
     const x = tb.x + sx * (tb.w / 2 - 0.06), z = tb.z + sz * (tb.d / 2 - 0.06);
-    rbox(0.05, tb.top - FLOOR - 0.15, 0.05, 0.004, powder, x, (tb.top + FLOOR - 0.03) / 2, z, table);
+    rbox(0.05, tb.top - FLOOR - 0.15, 0.05, 0.004, powderNavy, x, (tb.top + FLOOR - 0.03) / 2, z, table);
     foot(table, x, z, FLOOR + 0.06);
   }
-  rbox(tb.w - 0.1, 0.03, tb.d - 0.1, 0.004, powder, tb.x, FLOOR + 0.2, tb.z, table); // balda inferior
+  rbox(tb.w - 0.1, 0.03, tb.d - 0.1, 0.004, powderNavy, tb.x, FLOOR + 0.2, tb.z, table);
   scene.add(table);
 
-  // Brazo.
+  // ---------- Brazo ----------
   const links: Record<string, Object3D> = {};
   let ready = false;
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
-  loader.load(modelUrl, gltf => {
+  loader.load(`${base}/models/brazo-robot-logic.glb`, gltf => {
     gltf.scene.traverse(obj => {
       if (['link1', 'link2', 'link3', 'wrist'].includes(obj.name)) links[obj.name] = obj;
       const m = obj as Mesh;
@@ -319,16 +440,16 @@ export function createCell(canvas: HTMLCanvasElement, modelUrl: string, onReady:
       const mat = m.material as MeshStandardMaterial;
       const role = mat.name.split('.')[0];
       const set = (hex: string, r: number, metal = 0) => { mat.color.set(hex); mat.roughness = r; mat.metalness = metal; };
-      if (role === 'shell') set(C.shell, 0.36);
-      else if (role === 'dark') set(C.dark, 0.5, 0.1);
-      else if (role === 'metal') set(C.metal, 0.32, 0.85);
-      else if (role === 'plinth') set(C.panel, 0.55, 0.05);
-      else if (role === 'night') set(C.night, 0.35);
+      if (role === 'shell') set('#f1eee9', 0.34);
+      else if (role === 'dark') set('#15171d', 0.5, 0.1);
+      else if (role === 'metal') set('#9aa2ae', 0.3, 0.85);
+      else if (role === 'plinth') set('#0a1638', 0.5, 0.05);
+      else if (role === 'night') set('#0a1638', 0.35);
       else if (role === 'label') set('#f8f4f1', 0.5);
       else if (role === 'accent' || role === 'accenttext') {
-        set(C.cyan, 0.35);
-        mat.emissive = new Color(C.cyan);
-        mat.emissiveIntensity = role === 'accent' ? 1.6 : 0.5;
+        set('#19e3ee', 0.35);
+        mat.emissive = new Color('#19e3ee');
+        mat.emissiveIntensity = role === 'accent' ? 1.2 : 0.4;
       }
     });
     scene.add(gltf.scene);
@@ -337,14 +458,13 @@ export function createCell(canvas: HTMLCanvasElement, modelUrl: string, onReady:
     onReady();
   });
 
-  // Estado actual.
-  let state: CellState | null = null;
+  // ---------- Estado ----------
   let joints: Joints = solve({ yaw: 0, reach: 1.75, height: 1.95 });
   let dirty = true;
   const tmp = new Vector3();
+  const yawPick = rad(targetFor(BOX_ON_CONVEYOR).yaw);
 
   function apply(s: CellState) {
-    state = s;
     joints = solve(s.arm);
     if (ready) {
       links.link1.rotation.y = rad(joints.a1);
@@ -352,19 +472,18 @@ export function createCell(canvas: HTMLCanvasElement, modelUrl: string, onReady:
       links.link3.rotation.z = -rad(joints.a3);
       links.wrist.rotation.z = -rad(joints.a5);
     }
-    // La caja de proyectos: en la cinta, en el útil o en la mesa.
-    const bx = projectBox.group;
     if (s.box === 'held') {
       toolPoint(s.arm, tmp);
-      bx.position.set(tmp.x, tmp.y - B.h / 2, tmp.z);
-      bx.rotation.y = rad(s.arm.yaw) - rad(targetFor(BOX_ON_CONVEYOR).yaw);
+      projectBox.position.set(tmp.x, tmp.y - B.h / 2, tmp.z);
+      projectBox.rotation.y = rad(s.arm.yaw) - yawPick;
     } else if (s.box === 'table') {
-      bx.position.set(BOX_ON_TABLE.x, BOX_ON_TABLE.y - B.h / 2, BOX_ON_TABLE.z);
-      bx.rotation.y = rad(targetFor(BOX_ON_TABLE).yaw) - rad(targetFor(BOX_ON_CONVEYOR).yaw);
+      projectBox.position.set(BOX_ON_TABLE.x, BOX_ON_TABLE.y - B.h / 2, BOX_ON_TABLE.z);
+      projectBox.rotation.y = rad(targetFor(BOX_ON_TABLE).yaw) - yawPick;
     } else {
-      bx.position.set(BOX_ON_CONVEYOR.x, BOX_ON_CONVEYOR.y - B.h / 2, BOX_ON_CONVEYOR.z);
-      bx.rotation.y = 0;
+      projectBox.position.set(BOX_ON_CONVEYOR.x, BOX_ON_CONVEYOR.y - B.h / 2, BOX_ON_CONVEYOR.z);
+      projectBox.rotation.y = 0;
     }
+    setScreen(s.screen);
     camera.position.copy(s.cam);
     camera.up.copy(s.up ?? UP);
     camera.lookAt(s.look);
@@ -377,7 +496,6 @@ export function createCell(canvas: HTMLCanvasElement, modelUrl: string, onReady:
     if (!w || !hh) return;
     renderer.setSize(w, hh, false);
     camera.aspect = w / hh;
-    // En vertical se abre el ángulo para que el encuadre siga incluyendo lo importante.
     camera.fov = w / hh < 1 ? MathUtils.clamp(34 / Math.pow(w / hh, 0.75), 34, 62) : 34;
     camera.updateProjectionMatrix();
     dirty = true;
@@ -391,24 +509,15 @@ export function createCell(canvas: HTMLCanvasElement, modelUrl: string, onReady:
     dirty = false;
   }
 
-  /** Posición en pantalla (px) y tamaño aparente del interior de la caja de proyectos. */
-  function boxScreenRect() {
-    const g = projectBox.group;
-    const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sz]) => {
-      const v = new Vector3(sx * (B.w / 2 - 0.03), -B.h / 2 + 0.03, sz * (B.d / 2 - 0.03));
-      g.localToWorld(v);
+  /** Posición en pantalla de cada objeto de la caja, para colocar su etiqueta. */
+  function itemScreenPoints() {
+    return items.map(it => {
+      const v = new Vector3();
+      it.getWorldPosition(v);
       v.project(camera);
       return { x: (v.x + 1) / 2 * canvas.clientWidth, y: (1 - v.y) / 2 * canvas.clientHeight };
     });
-    const xs = corners.map(c => c.x), ys = corners.map(c => c.y);
-    return { left: Math.min(...xs), top: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) };
   }
 
-  return {
-    apply, render, resize, boxScreenRect,
-    get joints() { return joints; },
-    get ready() { return ready; },
-    get state() { return state; },
-    others,
-  };
+  return { apply, render, resize, itemScreenPoints, get joints() { return joints; } };
 }

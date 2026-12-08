@@ -1,0 +1,163 @@
+// Lo que se ve en el monitor del escritorio: la portada y una pantalla por servicio.
+// Se dibuja en un canvas que la escena usa como textura. Los datos son ilustrativos.
+export const SCREEN_W = 1920;
+export const SCREEN_H = 1080;
+export type ScreenName = 'hero' | 'apps' | 'claude' | 'marketing';
+
+const NAVY = '#0a1638', INK = '#0a1638', MUTED = '#5a6886', CYAN = '#19e3ee', CYAN_D = '#08959f', BG = '#f5f6f8', CARD = '#ffffff', LINE = '#e3e7ee';
+const DISPLAY = '"Outfit Variable", Outfit, system-ui, sans-serif';
+const BODY = '"Inter Variable", Inter, system-ui, sans-serif';
+
+function rr(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, fill: string) {
+  g.beginPath(); g.roundRect(x, y, w, h, r); g.fillStyle = fill; g.fill();
+}
+function text(g: CanvasRenderingContext2D, s: string, x: number, y: number, size: number, color = INK, weight = 500, font = BODY) {
+  g.font = `${weight} ${size}px ${font}`; g.fillStyle = color; g.textBaseline = 'alphabetic'; g.fillText(s, x, y);
+  return g.measureText(s).width;
+}
+export function drawLogo(g: CanvasRenderingContext2D, x: number, y: number, h: number) {
+  // Cabeza del logo (viewBox 278 × 292).
+  const k = h / 292;
+  g.save(); g.translate(x, y); g.scale(k, k);
+  g.fillStyle = NAVY;
+  g.beginPath(); g.arc(140, 22, 22, 0, Math.PI * 2); g.fill();
+  rr(g, 135, 36, 10, 64, 3, NAVY);
+  rr(g, 0, 96, 278, 196, 64, NAVY);
+  rr(g, 38, 154, 201, 76, 38, BG);
+  rr(g, 67, 188, 132, 7, 3.5, CYAN_D);
+  g.fillStyle = CYAN; g.beginPath(); g.arc(199, 191.5, 21.5, 0, Math.PI * 2); g.fill();
+  g.restore();
+}
+function chrome(g: CanvasRenderingContext2D, title: string) {
+  g.fillStyle = BG; g.fillRect(0, 0, SCREEN_W, SCREEN_H);
+  g.fillStyle = CARD; g.fillRect(0, 0, SCREEN_W, 96);
+  g.fillStyle = LINE; g.fillRect(0, 96, SCREEN_W, 2);
+  drawLogo(g, 48, 24, 50);
+  const w = text(g, 'Robot.', 112, 66, 38, NAVY, 650, DISPLAY);
+  text(g, 'logic', 112 + w, 66, 38, CYAN_D, 650, DISPLAY);
+  text(g, title, 420, 64, 32, MUTED, 500);
+}
+function arrow(g: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number) {
+  g.strokeStyle = CYAN_D; g.lineWidth = 5; g.setLineDash([16, 12]);
+  g.beginPath(); g.moveTo(x1, y1); g.bezierCurveTo((x1 + x2) / 2, y1, (x1 + x2) / 2, y2, x2, y2); g.stroke();
+  g.setLineDash([]);
+  g.fillStyle = CYAN_D; g.beginPath(); g.moveTo(x2, y2); g.lineTo(x2 - 22, y2 - 12); g.lineTo(x2 - 22, y2 + 12); g.fill();
+}
+function pill(g: CanvasRenderingContext2D, s: string, x: number, y: number, bg: string, fg: string) {
+  g.font = `600 26px ${BODY}`;
+  const w = g.measureText(s).width + 40;
+  rr(g, x, y - 34, w, 48, 24, bg);
+  text(g, s, x + 20, y, 26, fg, 600);
+}
+
+const posters: Record<string, HTMLImageElement> = {};
+function poster(base: string, slug: string, done: () => void) {
+  if (!posters[slug]) {
+    const img = new Image();
+    img.onload = done;
+    img.src = `${base}/media/videos/${slug}.webp`;
+    posters[slug] = img;
+  }
+  return posters[slug];
+}
+
+export function drawScreen(g: CanvasRenderingContext2D, name: ScreenName, base: string, redraw: () => void) {
+  const again = () => { drawScreen(g, name, base, () => {}); redraw(); };
+  if (document.fonts && document.fonts.status !== 'loaded') document.fonts.ready.then(again);
+
+  if (name === 'hero') {
+    g.fillStyle = BG; g.fillRect(0, 0, SCREEN_W, SCREEN_H);
+    drawLogo(g, SCREEN_W / 2 - 150, 150, 320);
+    g.font = `650 230px ${DISPLAY}`;
+    const w1 = g.measureText('Robot.').width, w2 = g.measureText('logic').width;
+    const x = (SCREEN_W - w1 - w2) / 2;
+    g.save(); g.translate(0, 0);
+    text(g, 'Robot.', x, 740, 230, NAVY, 650, DISPLAY);
+    text(g, 'logic', x + w1, 740, 230, CYAN_D, 650, DISPLAY);
+    g.restore();
+    g.font = `500 46px ${BODY}`;
+    const tag = 'Software e ingeniería para pymes';
+    text(g, tag, (SCREEN_W - g.measureText(tag).width) / 2, 850, 46, MUTED, 500);
+    return;
+  }
+
+  if (name === 'apps') {
+    chrome(g, 'Pedidos · panel interno');
+    text(g, 'Apps y automatización', 80, 200, 64, INK, 650, DISPLAY);
+    const sources = ['Correo', 'WhatsApp', 'Hoja de cálculo'];
+    sources.forEach((s, i) => {
+      const y = 300 + i * 200;
+      rr(g, 80, y, 360, 130, 24, CARD);
+      text(g, s, 120, y + 80, 38, INK, 600);
+      arrow(g, 450, y + 65, 640, 560);
+    });
+    rr(g, 650, 470, 300, 180, 32, NAVY);
+    drawLogo(g, 690, 505, 70);
+    text(g, 'Vuestra', 790, 548, 34, '#ffffff', 600);
+    text(g, 'app', 790, 592, 34, CYAN, 600);
+    arrow(g, 960, 560, 1080, 560);
+    rr(g, 1090, 180, 760, 820, 28, CARD);
+    text(g, 'Pedidos de hoy', 1140, 260, 40, INK, 650, DISPLAY);
+    const rows: [string, string, string, string][] = [
+      ['N.º 1042', 'Correo', 'Listo', '#d9f7ea'], ['N.º 1043', 'WhatsApp', 'En curso', '#fff1d6'], ['N.º 1044', 'Hoja', 'Listo', '#d9f7ea'],
+      ['N.º 1045', 'Correo', 'Recibido', '#e3ecff'], ['N.º 1046', 'WhatsApp', 'En curso', '#fff1d6'], ['N.º 1047', 'Correo', 'Recibido', '#e3ecff'],
+    ];
+    rows.forEach(([n, src, st, c], i) => {
+      const y = 360 + i * 105;
+      g.fillStyle = LINE; g.fillRect(1140, y - 62, 660, 2);
+      text(g, n, 1140, y, 32, INK, 600);
+      text(g, src, 1360, y, 30, MUTED, 500);
+      pill(g, st, 1580, y, c, INK);
+    });
+    return;
+  }
+
+  if (name === 'claude') {
+    chrome(g, 'Informe semanal · con Claude');
+    text(g, 'Claude para empresas', 80, 200, 64, INK, 650, DISPLAY);
+    rr(g, 820, 260, 1020, 130, 30, NAVY);
+    text(g, 'Resume los pedidos de la semana y marca los retrasos.', 860, 340, 34, '#ffffff', 500);
+    rr(g, 80, 440, 1240, 470, 30, CARD);
+    rr(g, 120, 480, 56, 56, 16, CYAN);
+    text(g, 'Resumen preparado', 200, 522, 36, INK, 650, DISPLAY);
+    const lines = ['Pedidos de la semana agrupados por cliente', 'Retrasos marcados con su causa probable', 'Borrador de correo para cada cliente afectado'];
+    lines.forEach((l, i) => {
+      g.fillStyle = CYAN_D; g.beginPath(); g.arc(140, 610 + i * 80, 9, 0, Math.PI * 2); g.fill();
+      text(g, l, 170, 622 + i * 80, 34, INK, 500);
+    });
+    rr(g, 120, 820, 470, 64, 32, '#fff1d6');
+    text(g, 'Pendiente de revisión del equipo', 150, 863, 28, '#7a4b00', 600);
+    rr(g, 1380, 440, 460, 470, 30, CARD);
+    text(g, 'Flujo', 1420, 510, 34, INK, 650, DISPLAY);
+    ['Datos', 'Claude', 'Revisión', 'Envío'].forEach((s, i) => {
+      const y = 560 + i * 85;
+      rr(g, 1420, y, 380, 62, 18, i === 1 ? NAVY : BG);
+      text(g, s, 1450, y + 42, 30, i === 1 ? '#ffffff' : INK, 600);
+    });
+    return;
+  }
+
+  // Marketing: vídeos del canal y el recorrido hasta la consulta.
+  chrome(g, 'Contenidos y medición');
+  text(g, 'Marketing digital', 80, 200, 64, INK, 650, DISPLAY);
+  const slugs = ['cinematica', 'pid', 'omni', 'antena'];
+  slugs.forEach((slug, i) => {
+    const x = 80 + i * 250, y = 260, w = 220, h = 390;
+    rr(g, x, y, w, h, 22, NAVY);
+    const img = poster(base, slug, again);
+    if (img.complete && img.naturalWidth) {
+      g.save(); g.beginPath(); g.roundRect(x, y, w, h, 22); g.clip(); g.drawImage(img, x, y, w, h); g.restore();
+    }
+    rr(g, x + 14, y + h - 58, 120, 44, 22, 'rgba(255,255,255,.92)');
+    text(g, ['Lun', 'Mié', 'Vie', 'Dom'][i], x + 34, y + h - 26, 26, INK, 600);
+  });
+  rr(g, 1120, 260, 720, 650, 30, CARD);
+  text(g, 'De la visita a la conversación', 1160, 340, 38, INK, 650, DISPLAY);
+  [['Visitas', 600], ['Consultas', 380], ['Conversaciones', 220]].forEach(([s, w], i) => {
+    const y = 420 + i * 150;
+    text(g, s as string, 1160, y, 30, MUTED, 500);
+    rr(g, 1160, y + 22, w as number, 64, 18, i === 2 ? CYAN : i === 1 ? '#8fe9ee' : '#d6f6f8');
+  });
+  text(g, 'Origen de cada consulta: enlace de cada vídeo', 80, 760, 34, MUTED, 500);
+  ['TikTok', 'Instagram', 'YouTube'].forEach((s, i) => pill(g, s, 80 + i * 230, 840, '#e3ecff', INK));
+}
