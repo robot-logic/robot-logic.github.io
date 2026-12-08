@@ -10,6 +10,10 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { drawScreen, SCREEN_W, SCREEN_H, type ScreenName } from './screens';
 
 // Geometría del brazo, en metros, medida sobre el modelo CAD.
@@ -81,6 +85,18 @@ export function createCell(canvas: HTMLCanvasElement, base: string, onReady: () 
   scene.environmentIntensity = 0.9;
 
   const camera = new PerspectiveCamera(34, 1, 0.02, 80);
+  // Sombreado de contacto (oclusión ambiental) en pantallas grandes: da peso a los objetos.
+  let composer: EffectComposer | null = null;
+  let ao: GTAOPass | null = null;
+  if (innerWidth >= 900) {
+    composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene, camera));
+    ao = new GTAOPass(scene, camera, canvas.clientWidth || innerWidth, canvas.clientHeight || innerHeight);
+    ao.updateGtaoMaterial({ radius: 0.35, distanceExponent: 1.5, thickness: 1.2, scale: 1.1, samples: 12 });
+    ao.blendIntensity = 0.85;
+    composer.addPass(ao);
+    composer.addPass(new OutputPass());
+  }
 
   // Luz de oficina: cielo claro, sol entrando por el ventanal y un relleno suave.
   scene.add(new HemisphereLight(0xffffff, 0xd9d4cc, 1.1));
@@ -279,6 +295,134 @@ export function createCell(canvas: HTMLCanvasElement, base: string, onReady: () 
     scene.add(leaf);
   }
 
+  // ---------- Más oficina: vistas, estantería, pizarra, lámparas y segunda mesa ----------
+  // Vista exterior del ventanal: cielo claro y árboles desenfocados.
+  const view = canvasTex(1024, (g, s) => {
+    const sky = g.createLinearGradient(0, 0, 0, s);
+    sky.addColorStop(0, '#cfe3f7'); sky.addColorStop(0.6, '#eef5fb'); sky.addColorStop(1, '#f6f3ea');
+    g.fillStyle = sky; g.fillRect(0, 0, s, s);
+    g.filter = 'blur(18px)';
+    for (let i = 0; i < 60; i++) {
+      const x = rand() * s, y = s * (0.55 + rand() * 0.3), r = 40 + rand() * 110;
+      g.fillStyle = `rgba(${70 + rand() * 40}, ${120 + rand() * 40}, ${70 + rand() * 30}, .55)`;
+      g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+    }
+    g.fillStyle = 'rgba(220, 214, 200, .8)'; g.fillRect(0, s * 0.84, s, s * 0.16);
+    g.filter = 'none';
+  }, true);
+  view.wrapS = view.wrapT = ClampToEdgeWrapping;
+  (glass.material as MeshStandardMaterial).emissiveMap = view;
+  (glass.material as MeshStandardMaterial).color.set('#000000');
+  (glass.material as MeshStandardMaterial).emissiveIntensity = 1.15;
+  (glass.material as MeshStandardMaterial).needsUpdate = true;
+
+  // Alfombra bajo el escritorio.
+  const rugTex = canvasTex(256, (g, s) => {
+    g.fillStyle = '#d9d6cf'; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 6000; i++) { const v = 190 + rand() * 50; g.fillStyle = `rgba(${v},${v - 4},${v - 10},.5)`; g.fillRect(rand() * s, rand() * s, 2, 2); }
+  }, true);
+  rugTex.repeat.set(6, 5);
+  const rug = rbox(2.6, 0.012, 2.0, 0.005, new MeshStandardMaterial({ map: rugTex, roughness: 0.95 }), D.x + 0.1, FLOOR + 0.006, D.z + 0.3, scene);
+  rug.castShadow = false;
+
+  // Estantería con libros, archivadores y una planta pequeña.
+  const shelf = new Group();
+  const shelfX = -5.6, shelfZ = -3.85, shelfW = 1.8, shelfH = 2.0, shelfD = 0.36;
+  const oakMat = new MeshPhysicalMaterial({ map: wood, roughness: 0.55, clearcoat: 0.2 });
+  for (const sx of [-1, 1]) rbox(0.025, shelfH, shelfD, 0.004, oakMat, shelfX + sx * shelfW / 2, FLOOR + shelfH / 2, shelfZ, shelf);
+  for (let i = 0; i <= 4; i++) rbox(shelfW, 0.025, shelfD, 0.004, oakMat, shelfX, FLOOR + 0.05 + i * 0.48, shelfZ, shelf);
+  const bookColors = ['#0a1638', '#173a8c', '#e9e4dc', '#19c6d0', '#c9ced6', '#2d3d6b', '#f2efe9', '#8aa0c8'];
+  for (let i = 0; i < 4; i++) {
+    let x = shelfX - shelfW / 2 + 0.05;
+    const y0 = FLOOR + 0.0625 + i * 0.48;
+    while (x < shelfX + shelfW / 2 - 0.12) {
+      if (rand() < 0.12) { x += 0.12 + rand() * 0.2; continue; }
+      const w = 0.025 + rand() * 0.03, h = 0.24 + rand() * 0.12;
+      const b = rbox(w, h, 0.22 + rand() * 0.05, 0.003, new MeshStandardMaterial({ color: bookColors[Math.floor(rand() * bookColors.length)], roughness: 0.7 }), x + w / 2, y0 + h / 2, shelfZ + 0.02, shelf);
+      if (rand() < 0.08) { b.rotation.z = 0.25; }
+      x += w + 0.004;
+    }
+  }
+  const smallPot = cyl(0.07, 0.12, new MeshPhysicalMaterial({ color: '#f4f2ee', roughness: 0.5 }), 24);
+  smallPot.position.set(shelfX + 0.6, FLOOR + 1.98 + 0.06, shelfZ); shelf.add(smallPot);
+  scene.add(shelf);
+
+  // Pizarra con el mapa de un proceso.
+  const boardTex = canvasTex(1024, (g, s) => {
+    g.fillStyle = '#fbfbfa'; g.fillRect(0, 0, s, s);
+    g.strokeStyle = '#0a1638'; g.lineWidth = 6; g.lineCap = 'round';
+    const box = (x: number, y: number, w: number, h: number, c = '#0a1638') => { g.strokeStyle = c; g.strokeRect(x, y, w, h); };
+    box(80, 240, 200, 120); box(420, 240, 200, 120, '#08959f'); box(760, 240, 200, 120);
+    box(420, 560, 200, 120);
+    g.strokeStyle = '#0a1638';
+    [[280, 300, 420, 300], [620, 300, 760, 300], [520, 360, 520, 560]].forEach(([a, b, c, d]) => { g.beginPath(); g.moveTo(a, b); g.lineTo(c, d); g.stroke(); });
+    g.fillStyle = '#0a1638'; g.font = '600 40px "Inter Variable", Inter, sans-serif';
+    g.fillText('Entrada', 110, 312); g.fillText('Salida', 800, 312); g.fillText('Revisión', 440, 632);
+    g.fillStyle = '#08959f'; g.fillText('Lógica', 455, 312);
+    g.fillStyle = '#0a1638'; g.font = '600 64px "Outfit Variable", Outfit, sans-serif'; g.fillText('Proceso actual', 80, 140);
+    g.strokeStyle = '#19c6d0'; g.lineWidth = 10; g.beginPath(); g.moveTo(80, 170); g.lineTo(520, 170); g.stroke();
+  }, true);
+  boardTex.wrapS = boardTex.wrapT = ClampToEdgeWrapping;
+  const board = new Mesh(new PlaneGeometry(1.8, 1.0), new MeshStandardMaterial({ map: boardTex, roughness: 0.3 }));
+  board.position.set(-2.9, FLOOR + 1.55, -4.085);
+  scene.add(board);
+  rbox(1.84, 1.04, 0.02, 0.006, aluminium, -2.9, FLOOR + 1.55, -4.098, scene);
+  rbox(0.6, 0.03, 0.06, 0.005, aluminium, -2.9, FLOOR + 1.03, -4.07, scene);
+
+  // Cuadro con el logo en la pared lateral... en la pared del fondo, junto a la estantería.
+  const printTex = canvasTex(512, (g, s) => {
+    g.fillStyle = '#0a1638'; g.fillRect(0, 0, s, s);
+    const k = s * 0.5 / 292; g.save(); g.translate(s * 0.27, s * 0.18); g.scale(k, k);
+    g.fillStyle = '#f4f2ee';
+    g.beginPath(); g.arc(140, 22, 22, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.roundRect(135, 36, 10, 64, 3); g.fill();
+    g.beginPath(); g.roundRect(0, 96, 278, 196, 64); g.fill();
+    g.fillStyle = '#0a1638'; g.beginPath(); g.roundRect(38, 154, 201, 76, 38); g.fill();
+    g.fillStyle = '#19e3ee'; g.beginPath(); g.roundRect(67, 188, 132, 7, 3.5); g.fill();
+    g.beginPath(); g.arc(199, 191.5, 21.5, 0, Math.PI * 2); g.fill();
+    g.restore();
+    g.fillStyle = '#f4f2ee'; g.font = '600 64px "Outfit Variable", Outfit, sans-serif'; g.textAlign = 'center';
+    g.fillText('Robot.logic', s / 2, s * 0.86);
+  }, true);
+  printTex.wrapS = printTex.wrapT = ClampToEdgeWrapping;
+  rbox(0.74, 0.74, 0.03, 0.004, powderWhite, -1.2, FLOOR + 1.6, -4.08, scene);
+  const print = new Mesh(new PlaneGeometry(0.62, 0.62), new MeshStandardMaterial({ map: printTex, roughness: 0.4 }));
+  print.position.set(-1.2, FLOOR + 1.6, -4.062); scene.add(print);
+
+  // Segunda mesa, de espaldas a la primera, con un portátil.
+  const desk2 = new Group();
+  const d2z = D.z - 1.75;
+  rbox(D.w, 0.03, D.d, 0.008, new MeshPhysicalMaterial({ map: wood, roughness: 0.5, clearcoat: 0.3 }), D.x, D.top - 0.015, d2z, desk2);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) rbox(0.05, D.top - FLOOR - 0.03, 0.05, 0.01, powderWhite, D.x + sx * (D.w / 2 - 0.08), (D.top + FLOOR) / 2 - 0.015, d2z + sz * (D.d / 2 - 0.1), desk2);
+  rbox(0.34, 0.012, 0.24, 0.006, darkAlu, D.x + 0.2, D.top + 0.006, d2z, desk2);
+  const lid = rbox(0.34, 0.22, 0.008, 0.006, darkAlu, D.x + 0.2, D.top + 0.115, d2z - 0.12, desk2); lid.rotation.x = -0.25;
+  const lidScreen = new Mesh(new PlaneGeometry(0.31, 0.19), new MeshStandardMaterial({ color: '#000000', emissive: new Color('#ffffff'), emissiveMap: screenTex, emissiveIntensity: 0.9 }));
+  lidScreen.position.set(D.x + 0.2, D.top + 0.115, d2z - 0.115); lidScreen.rotation.x = -0.25; lidScreen.rotation.y = Math.PI; lidScreen.position.z -= 0.006;
+  desk2.add(lidScreen);
+  desk2.rotation.y = 0; scene.add(desk2);
+  const chair2 = chair.clone(); chair2.position.set(D.x - 0.2, FLOOR, d2z - 0.85); chair2.rotation.y = Math.PI + 0.2; scene.add(chair2);
+
+  // Lámparas colgantes sobre las mesas.
+  const shadeMat = new MeshPhysicalMaterial({ color: '#f2f2f0', roughness: 0.4, side: 2 });
+  for (const z of [D.z - 0.1, d2z]) {
+    const cable = cyl(0.004, 1.2, rubber, 6); cable.position.set(D.x, FLOOR + 2.95, z); scene.add(cable);
+    const shade = shadowy(new Mesh(new CylinderGeometry(0.06, 0.22, 0.2, 40, 1, true), shadeMat));
+    shade.position.set(D.x, FLOOR + 2.3, z); scene.add(shade);
+    const bulbGlow = new Mesh(new SphereGeometry(0.045, 16, 10), new MeshStandardMaterial({ color: '#fff6e5', emissive: new Color('#fff3dc'), emissiveIntensity: 2 }));
+    bulbGlow.position.set(D.x, FLOOR + 2.24, z); scene.add(bulbGlow);
+  }
+  // Planta grande junto al ventanal.
+  const bigPot = cyl(0.22, 0.5, new MeshPhysicalMaterial({ color: '#0a1638', roughness: 0.5, clearcoat: 0.3 }), 32);
+  bigPot.position.set(-6.6, FLOOR + 0.25, -3.2); scene.add(bigPot);
+  for (let i = 0; i < 26; i++) {
+    const leaf = shadowy(new Mesh(new SphereGeometry(0.16, 16, 10), leafMat));
+    leaf.scale.set(0.55, 1.3, 0.12);
+    const a = i * 2.4, r = 0.1 + (i % 4) * 0.06;
+    leaf.position.set(-6.6 + Math.cos(a) * r, FLOOR + 0.75 + (i % 7) * 0.16, -3.2 + Math.sin(a) * r);
+    leaf.rotation.set(Math.cos(a) * 0.7, a, Math.sin(a) * 0.7);
+    scene.add(leaf);
+  }
+
   // ---------- Cinta de rodillos ----------
   const conv = new Group();
   const cv = LAYOUT.conveyor;
@@ -402,6 +546,12 @@ export function createCell(canvas: HTMLCanvasElement, base: string, onReady: () 
   bulb.position.set(0.28, inner + 0.055, 0.03);
   projectBox.add(clap, phone, bulb);
   const items: Object3D[] = [clap, phone, bulb];
+  // Al final los tres objetos suben hacia la cámara y crecen hasta ocupar la vista.
+  const present = [
+    { obj: clap, pos: new Vector3(0.27, inner + 0.22, 0.0), rotY: 0, scale: 1.3 },
+    { obj: phone, pos: new Vector3(0.0, inner + 0.24, 0.0), rotY: 0, scale: 1.55 },
+    { obj: bulb, pos: new Vector3(-0.28, inner + 0.26, 0.0), rotY: 0, scale: 1.8 },
+  ].map(p => ({ ...p, from: p.obj.position.clone(), fromRotY: p.obj.rotation.y }));
   scene.add(projectBox);
 
   [-0.15, -1.55].forEach(z => { const c = crate(); c.position.set(cv.x, cv.top + B.h / 2, z); scene.add(c); });
@@ -483,6 +633,12 @@ export function createCell(canvas: HTMLCanvasElement, base: string, onReady: () 
       projectBox.position.set(BOX_ON_CONVEYOR.x, BOX_ON_CONVEYOR.y - B.h / 2, BOX_ON_CONVEYOR.z);
       projectBox.rotation.y = 0;
     }
+    const k = MathUtils.smoothstep(s.open, 1, 2);
+    present.forEach(p => {
+      p.obj.position.lerpVectors(p.from, p.pos, k);
+      p.obj.rotation.y = MathUtils.lerp(p.fromRotY, p.rotY, k);
+      p.obj.scale.setScalar(MathUtils.lerp(1, p.scale, k));
+    });
     setScreen(s.screen);
     camera.position.copy(s.cam);
     camera.up.copy(s.up ?? UP);
@@ -495,6 +651,8 @@ export function createCell(canvas: HTMLCanvasElement, base: string, onReady: () 
     const w = canvas.clientWidth, hh = canvas.clientHeight;
     if (!w || !hh) return;
     renderer.setSize(w, hh, false);
+    composer?.setPixelRatio(renderer.getPixelRatio());
+    composer?.setSize(w, hh);
     camera.aspect = w / hh;
     camera.fov = w / hh < 1 ? MathUtils.clamp(34 / Math.pow(w / hh, 0.75), 34, 62) : 34;
     camera.updateProjectionMatrix();
@@ -505,15 +663,17 @@ export function createCell(canvas: HTMLCanvasElement, base: string, onReady: () 
 
   function render() {
     if (!dirty || !ready) return;
-    renderer.render(scene, camera);
+    if (composer) composer.render(); else renderer.render(scene, camera);
     dirty = false;
   }
 
   /** Posición en pantalla de cada objeto de la caja, para colocar su etiqueta. */
   function itemScreenPoints() {
+    const down = camera.up.clone().multiplyScalar(-1);
     return items.map(it => {
       const v = new Vector3();
       it.getWorldPosition(v);
+      v.addScaledVector(down, 0.11 * it.scale.x);
       v.project(camera);
       return { x: (v.x + 1) / 2 * canvas.clientWidth, y: (1 - v.y) / 2 * canvas.clientHeight };
     });

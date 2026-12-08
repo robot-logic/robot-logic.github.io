@@ -9,8 +9,10 @@ import { site, social } from '../content/site';
 interface Props {
   title?: string;
   description?: string;
+  /** Portada con la oficina en 3D de fondo. */
+  home3d?: boolean;
 }
-const { title, description = site.description } = Astro.props;
+const { title, description = site.description, home3d = false } = Astro.props;
 const pageTitle = title ? `${title} | ${site.name}` : `${site.name} · Software a medida para pymes`;
 const path = Astro.url.pathname;
 const canonical = Astro.site ? new URL(path, Astro.site).href : undefined;
@@ -47,7 +49,7 @@ const year = new Date().getFullYear();
     {Astro.site && <link rel="sitemap" href="/sitemap-index.xml" />}
     <script is:inline>document.documentElement.classList.add('js');</script>
   </head>
-  <body>
+  <body class:list={{ 'home-3d': home3d }}>
     <a class="skip" href="#contenido">Saltar al contenido</a>
     <header class="site-header">
       <div class="wrap header-inner">

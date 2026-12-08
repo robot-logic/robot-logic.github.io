@@ -1,47 +1,43 @@
 ---
-// Introducción en 3D de la portada: logo, escritorio con los servicios en el monitor y el brazo con la caja de proyectos.
+// Oficina de Robot.logic en 3D de fondo de la portada.
+// part="start": la escena fija, la portada con el logo y el paso al escritorio.
+// part="end": el brazo coge la caja y los proyectos salen de ella.
 import LogoMark from './LogoMark.astro';
-import { contactUrl, featuredProject as project, projectUrl, serviceUrl, services } from '../content/site';
+import { contactUrl, featuredProject as project, projectUrl } from '../content/site';
 import '../styles/intro.css';
-const stopsFor = ['apps', 'claude', 'marketing'];
+interface Props { part: 'start' | 'end' }
+const { part } = Astro.props;
 ---
-<section class="intro" aria-labelledby="intro-title">
-  <div class="intro-stage">
-    <canvas class="intro-canvas" aria-hidden="true"></canvas>
-    <div class="intro-hero" data-intro-hero>
-      <LogoMark class="intro-logo" />
-      <h1 id="intro-title" class="intro-word">Robot.<span>logic</span></h1>
-      <p class="intro-tag">Software e ingeniería para pymes</p>
-    </div>
-    <ul class="intro-items" aria-label="Proyectos">
-      <li data-item><a href={projectUrl(project.slug)}><b>{project.title}</b><span>{project.status}</span></a></li>
-      <li data-item><a href="#videos"><b>Canal de divulgación</b><span>Robótica y física en un minuto</span></a></li>
-      <li data-item><a href={contactUrl('Proyecto')}><b>¿El próximo es el vuestro?</b><span>Cuéntanos tu proyecto</span></a></li>
-    </ul>
-  </div>
-
-  <div class="intro-beats">
-    <div class="beat beat-first" data-stop="inicio" aria-hidden="true"></div>
-    <div class="beat beat-short" data-stop="escritorio" aria-hidden="true"></div>
-    {services.map((service, i) => (
-      <div class="beat" data-stop={stopsFor[i]}>
-        <div class="intro-card">
-          {i === 0 && <h2 class="intro-card-title">Qué hacemos</h2>}
-          <h3>{service.title}</h3>
-          <p>{service.summary}</p>
-          <a href={serviceUrl(service.slug)}>Ver el servicio</a>
-        </div>
+{part === 'start' ? (
+  <>
+    <div class="office" aria-hidden="true"><canvas class="office-canvas"></canvas></div>
+    <section class="intro" aria-labelledby="intro-title">
+      <div class="intro-hero" data-intro-hero>
+        <LogoMark class="intro-logo" />
+        <h1 id="intro-title" class="intro-word">Robot.<span>logic</span></h1>
+        <p class="intro-tag">Software e ingeniería para pymes</p>
       </div>
-    ))}
+      <div class="beat beat-first" data-stop="inicio" aria-hidden="true"></div>
+      <div class="beat beat-short" data-stop="escritorio" aria-hidden="true"></div>
+    </section>
+    <script>
+      const canvas = document.querySelector<HTMLCanvasElement>('.office-canvas');
+      const ok = (() => { try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } })();
+      if (canvas && ok) {
+        document.documentElement.classList.add('has-3d');
+        import('../scripts/story').then(({ startStory }) => startStory({
+          canvas,
+          base: import.meta.env.BASE_URL.replace(/\/$/, ''),
+          onReady: () => document.documentElement.classList.add('is-3d-ready'),
+        }));
+      }
+    </script>
+  </>
+) : (
+  <section class="box-story" aria-labelledby="box-title">
     <div class="beat" data-stop="giro">
       <div class="intro-card">
-        <h3>Venimos de la robótica</h3>
-        <p>Nos conocéis por los vídeos en los que explicamos cómo se mueven los robots. Este brazo nos guarda los proyectos.</p>
-      </div>
-    </div>
-    <div class="beat" data-stop="proyectos">
-      <div class="intro-card">
-        <h2 class="intro-card-title">Proyectos</h2>
+        <h2 id="box-title">Nuestros proyectos</h2>
         <p>Cada encargo es una caja: entra un problema y sale una herramienta. Abramos la nuestra.</p>
       </div>
     </div>
@@ -50,20 +46,13 @@ const stopsFor = ['apps', 'claude', 'marketing'];
     <div class="beat beat-short" data-stop="llevar" aria-hidden="true"></div>
     <div class="beat beat-short" data-stop="dejar" aria-hidden="true"></div>
     <div class="beat beat-short" data-stop="retirar" aria-hidden="true"></div>
-    <div class="beat" data-stop="dentro" aria-hidden="true"></div>
-    <div class="beat beat-short" data-stop="dentro2" aria-hidden="true"></div>
-  </div>
-</section>
-
-<script>
-  const canvas = document.querySelector<HTMLCanvasElement>('.intro-canvas');
-  const ok = (() => { try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } })();
-  if (canvas && ok) {
-    document.documentElement.classList.add('has-3d');
-    import('../scripts/story').then(({ startStory }) => startStory({
-      canvas,
-      base: import.meta.env.BASE_URL.replace(/\/$/, ''),
-      onReady: () => document.documentElement.classList.add('is-3d-ready'),
-    }));
-  }
-</script>
+    <div class="beat beat-short" data-stop="dentro" aria-hidden="true"></div>
+    <div class="beat" data-stop="presentar"></div>
+    <div class="beat" data-stop="presentar2"></div>
+    <ul class="intro-items" aria-label="Proyectos">
+      <li data-item><a href={projectUrl(project.slug)}><b>{project.title}</b><span>{project.status}</span></a></li>
+      <li data-item><a href="#videos"><b>Canal de divulgación</b><span>Robótica y física en un minuto</span></a></li>
+      <li data-item><a href={contactUrl('Proyecto')}><b>¿El próximo es el vuestro?</b><span>Cuéntanos tu proyecto</span></a></li>
+    </ul>
+  </section>
+)}

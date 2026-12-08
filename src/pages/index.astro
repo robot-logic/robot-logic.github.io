@@ -16,10 +16,10 @@ const countValue = (value: string) => {
   return digits.length > 3 ? digits : '';
 };
 ---
-<SiteLayout>
-  <Intro3D />
+<SiteLayout home3d>
+  <Intro3D part="start" />
 
-  <section class="hero blueprint">
+  <section class="hero blueprint" data-stop="tour-hero">
     <div class="wrap hero-grid">
       <div class="hero-content">
         <p class="chip"><span class="chip-dot"></span> Estudio de software para pymes</p>
@@ -50,7 +50,7 @@ const countValue = (value: string) => {
     </div>
   </div>
 
-  <section class="section" id="problema">
+  <section class="section" id="problema" data-stop="tour-problema">
     <div class="wrap">
       <header class="section-head" data-reveal>
         <p class="chapter"><span>1</span> El problema</p>
@@ -61,7 +61,7 @@ const countValue = (value: string) => {
     </div>
   </section>
 
-  <section class="section section-panel blueprint-soft" id="servicios">
+  <section class="section section-panel blueprint-soft" id="servicios" data-stop="tour-servicios">
     <div class="wrap">
       <header class="section-head" data-reveal>
         <p class="chapter"><span>2</span> Qué hacemos</p>
@@ -71,7 +71,7 @@ const countValue = (value: string) => {
     </div>
   </section>
 
-  <section class="section" id="videos">
+  <section class="section" id="videos" data-stop="tour-videos">
     <div class="wrap">
       <header class="section-head section-head-split" data-reveal>
         <div>
@@ -84,7 +84,7 @@ const countValue = (value: string) => {
     </div>
   </section>
 
-  <section class="section section-panel" id="proyectos">
+  <section class="section section-panel" id="proyectos" data-stop="tour-proyectos">
     <div class="wrap case">
       <div class="case-copy" data-reveal>
         <p class="chapter"><span>4</span> Proyecto en desarrollo</p>
@@ -101,7 +101,7 @@ const countValue = (value: string) => {
     </div>
   </section>
 
-  <section class="section blueprint-soft" id="proceso">
+  <section class="section blueprint-soft" id="proceso" data-stop="tour-proceso">
     <div class="wrap">
       <header class="section-head" data-reveal>
         <p class="chapter"><span>5</span> Cómo trabajamos</p>
@@ -119,7 +119,7 @@ const countValue = (value: string) => {
     </div>
   </section>
 
-  <section class="section" id="equipo">
+  <section class="section" id="equipo" data-stop="tour-equipo">
     <div class="wrap team">
       <header class="section-head" data-reveal>
         <p class="chapter"><span>6</span> Quiénes somos</p>
@@ -140,5 +140,7 @@ const countValue = (value: string) => {
     </div>
   </section>
 
-  <div class="wrap section-tight"><ContactCallout /></div>
+  <div class="wrap section-tight" data-stop="tour-contacto"><ContactCallout /></div>
+
+  <Intro3D part="end" />
 </SiteLayout>

@@ -30,21 +30,28 @@ function stops(aspect: number): Record<string, Stop> {
   const dist = Math.max(sh / vis, sw / (vis * aspect)) + 0.18;
   const up: V = tall ? [Math.cos(tableTurn), 0, -Math.sin(tableTurn)] : [Math.sin(tableTurn), 0, Math.cos(tableTurn)];
   const dentro: Stop = { cam: [T.x, T.y - 0.18 + dist, T.z + 0.0005], look: [T.x, T.y - 0.6, T.z], arm: PARK, box: 'table', open: 1, up };
+  const O = (cam: V, look: V, screen: ScreenName = 'hero'): Stop => ({ cam, look, arm: REST, screen });
   return {
     inicio,
     escritorio: { cam: [D.x + 0.55, D.top + 0.8, D.z + 2.5], look: [D.x, D.top + 0.22, D.z - 0.1], arm: REST, screen: 'hero' },
-    apps: desk('apps'),
-    claude: desk('claude'),
-    marketing: desk('marketing'),
-    giro: { cam: [-2.2, 2.3, 5.0], look: [0.7, 1.0, -0.4], arm: { yaw: 25, reach: 1.9, height: 1.7 }, screen: 'marketing' },
-    proyectos: { cam: [5.6, 3.3, 5.2], look: [1.7, 1.0, 0.3], arm: above(BOX_ON_CONVEYOR, 0.6) },
+    // Recorrido por la oficina mientras pasa el contenido.
+    'tour-hero': O([-2.4, 1.55, 4.7], [-4.6, 1.0, 1.3]),
+    'tour-problema': O([-6.0, 1.45, 4.3], [-4.1, 1.0, 1.1], 'apps'),
+    'tour-servicios': O([-3.5, 1.25, 3.1], [-4.4, 1.0, 1.4], 'claude'),
+    'tour-videos': O([-6.4, 1.8, -2.2], [-3.2, 1.2, 0.8], 'marketing'),
+    'tour-proyectos': O([-0.6, 1.9, 5.4], [-3.2, 1.2, -2.4], 'marketing'),
+    'tour-proceso': O([-4.0, 3.9, 5.6], [-3.6, 0.3, -0.4], 'apps'),
+    'tour-equipo': O([-2.6, 1.35, 3.6], [-5.2, 1.3, -2.6], 'hero'),
+    'tour-contacto': O([-1.4, 2.0, 5.4], [0.4, 1.2, -0.6], 'hero'),
+    giro: { cam: [5.6, 3.3, 5.2], look: [1.7, 1.0, 0.3], arm: above(BOX_ON_CONVEYOR, 0.6) },
     coger: { cam: [5.0, 2.4, 4.4], look: [2.0, 1.0, 0.8], arm: targetFor(BOX_ON_CONVEYOR), box: 'held' },
     subir: { cam: [4.8, 2.9, 3.6], look: [1.8, 1.2, 0.4], arm: above(BOX_ON_CONVEYOR, 0.75), box: 'held' },
     llevar: { cam: [3.9, 3.5, 1.4], look: [0.6, 1.0, -1.6], arm: above(T, 0.8), box: 'held' },
     dejar: { cam: [2.9, 3.2, 0.2], look: [0.4, 0.8, -1.9], arm: targetFor(T), box: 'table' },
     retirar: { cam: [2.3, 2.5, -3.6], look: [T.x, 0.7, T.z], arm: PARK, box: 'table' },
     dentro,
-    dentro2: dentro,
+    presentar: { ...dentro, open: 2 },
+    presentar2: { ...dentro, open: 2 },
   };
 }
 
@@ -101,12 +108,12 @@ export function startStory(opts: { canvas: HTMLCanvasElement; base: string; onRe
     cell.apply(s);
     // La portada en HTML se funde con la pantalla del monitor cuando la cámara empieza a alejarse.
     if (hero) {
-      const o = 1 - MathUtils.clamp((first - 0.04) / 0.12, 0, 1);
+      const o = 1 - MathUtils.clamp((first - 0.03) / 0.25, 0, 1);
       hero.style.opacity = String(o);
       hero.style.visibility = o > 0.01 ? 'visible' : 'hidden';
     }
     // Etiquetas de los proyectos sobre cada objeto de la caja.
-    const o = MathUtils.clamp((s.open - 0.6) / 0.4, 0, 1);
+    const o = MathUtils.clamp((s.open - 1.4) / 0.6, 0, 1);
     const pts = o > 0.01 ? cell.itemScreenPoints() : [];
     labels.forEach((el, i) => {
       el.style.opacity = String(o);
