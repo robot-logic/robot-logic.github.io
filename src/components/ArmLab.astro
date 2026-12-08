@@ -1,0 +1,113 @@
+---
+// El brazo de la portada, en 3D: el visitante elige dónde quiere la pinza y ve los ángulos que calcula.
+import { videos } from '../content/site';
+const video = videos.find(item => item.slug === 'cinematica');
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+---
+<section class="lab" id="cinematica" aria-labelledby="lab-title">
+  <div class="lab-head wrap-wide">
+    <h2 id="lab-title" data-reveal>¿Cómo sabe un brazo robot cómo moverse?</h2>
+    <div class="lab-captions" data-reveal style="--delay: 80ms">
+      <p>Es la pregunta de nuestro vídeo más visto{video?.views ? `, con ${video.views.replace('+', 'más de ').replace(' visualizaciones', '')} visualizaciones` : ''}.</p>
+      <p>La respuesta, en directo: decides dónde va la pinza y el brazo calcula el ángulo de cada eje.</p>
+    </div>
+  </div>
+
+  <div class="lab-stage" data-ui>
+    <picture class="lab-fallback">
+      <source type="image/webp" srcset={`${base}/media/render/brazo-recogida-1600.webp 1600w, ${base}/media/render/brazo-recogida-1000.webp 1000w`} sizes="100vw" />
+      <img src={`${base}/media/render/brazo-recogida-1600.webp`} width="1600" height="1000" loading="lazy" decoding="async" alt="Brazo robótico blanco de Robot.logic bajando la pinza hacia una pieza, sobre fondo azul noche." />
+    </picture>
+    <canvas class="lab-canvas" aria-label="Brazo robótico en 3D. Arrastra para mover la pinza o usa los controles de giro, alcance y altura." tabindex="-1"></canvas>
+
+    <div class="lab-panel">
+      <fieldset class="lab-controls" disabled>
+        <legend class="visually-hidden">Posición de la pinza</legend>
+        <label>
+          <span class="lab-label">Giro <output data-out="yaw">25°</output></span>
+          <input type="range" name="yaw" min="-75" max="75" step="1" value="25" />
+        </label>
+        <label>
+          <span class="lab-label">Alcance <output data-out="reach">1,90 m</output></span>
+          <input type="range" name="reach" min="1" max="2.55" step="0.01" value="1.9" />
+        </label>
+        <label>
+          <span class="lab-label">Altura <output data-out="height">1,70 m</output></span>
+          <input type="range" name="height" min="0.75" max="3.1" step="0.01" value="1.7" />
+        </label>
+      </fieldset>
+
+      <dl class="lab-joints" aria-live="off">
+        <div><dt>Eje 1 · giro de la base</dt><dd data-joint="a1">25,0°</dd></div>
+        <div><dt>Eje 2 · hombro</dt><dd data-joint="a2">0,0°</dd></div>
+        <div><dt>Eje 3 · codo</dt><dd data-joint="a3">0,0°</dd></div>
+        <div><dt>Eje 5 · muñeca</dt><dd data-joint="a5">0,0°</dd></div>
+      </dl>
+      <p class="lab-status" role="status">Cargando el modelo 3D…</p>
+    </div>
+  </div>
+</section>
+
+<script>
+  const section = document.querySelector<HTMLElement>('.lab');
+  const stage = section?.querySelector<HTMLElement>('.lab-stage');
+  const canvas = section?.querySelector<HTMLCanvasElement>('.lab-canvas');
+  const fieldset = section?.querySelector<HTMLFieldSetElement>('.lab-controls');
+  const status = section?.querySelector<HTMLElement>('.lab-status');
+  const fmt = (n: number, digits = 1) => n.toLocaleString('es-ES', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+
+  function hasWebGL() {
+    try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; }
+  }
+
+  async function start() {
+    if (!section || !stage || !canvas || !fieldset || !status) return;
+    if (!hasWebGL()) { status.textContent = 'Tu navegador no muestra 3D; aquí tienes el brazo en imagen.'; return; }
+    try {
+      const { createArmLab } = await import('../scripts/arm-lab');
+      const inputs = Object.fromEntries([...fieldset.querySelectorAll<HTMLInputElement>('input')].map(i => [i.name, i]));
+      const outs = Object.fromEntries([...fieldset.querySelectorAll<HTMLOutputElement>('output')].map(i => [i.dataset.out!, i]));
+      const cells = Object.fromEntries([...section.querySelectorAll<HTMLElement>('[data-joint]')].map(i => [i.dataset.joint!, i]));
+      const showTarget = (t: { yaw: number; reach: number; height: number }) => {
+        inputs.yaw.value = String(Math.round(t.yaw));
+        inputs.reach.value = t.reach.toFixed(2);
+        inputs.height.value = t.height.toFixed(2);
+        outs.yaw.textContent = `${Math.round(t.yaw)}°`;
+        outs.reach.textContent = `${fmt(t.reach, 2)} m`;
+        outs.height.textContent = `${fmt(t.height, 2)} m`;
+      };
+      const lab = createArmLab({
+        canvas,
+        modelUrl: `${import.meta.env.BASE_URL.replace(/\/$/, '')}/models/brazo-robot-logic.glb`,
+        onJoints: j => {
+          (['a1', 'a2', 'a3', 'a5'] as const).forEach(k => { cells[k].textContent = `${fmt(j[k])}°`; });
+          if (stage.classList.contains('is-limit') === j.reachable) {
+            stage.classList.toggle('is-limit', !j.reachable);
+            status.textContent = j.reachable ? '' : 'Fuera de alcance: el brazo se estira hasta donde llega.';
+          }
+        },
+        onTarget: showTarget,
+        onReady: () => {
+          stage.classList.add('is-ready');
+          fieldset.disabled = false;
+          status.textContent = '';
+        },
+        onError: () => { status.textContent = 'No se ha podido cargar el modelo 3D; aquí tienes el brazo en imagen.'; },
+      });
+      fieldset.addEventListener('input', () => lab.setTarget({
+        yaw: Number(inputs.yaw.value), reach: Number(inputs.reach.value), height: Number(inputs.height.value),
+      }));
+    } catch {
+      status.textContent = 'No se ha podido cargar el modelo 3D; aquí tienes el brazo en imagen.';
+    }
+  }
+
+  if (section) {
+    const near = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      near.disconnect();
+      start();
+    }, { rootMargin: '600px 0px' });
+    near.observe(section);
+  }
+</script>

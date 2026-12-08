@@ -4,13 +4,15 @@ import '@fontsource-variable/outfit';
 import '@fontsource-variable/jetbrains-mono';
 import '../styles/global.css';
 import Logo from '../components/Logo.astro';
-import { site, social } from '../content/site';
+import { services, serviceUrl, site, social } from '../content/site';
 
 interface Props {
   title?: string;
   description?: string;
+  /** Portada: el nombre es el logo, así que la cabecera solo lleva los enlaces sobre la imagen. */
+  home?: boolean;
 }
-const { title, description = site.description } = Astro.props;
+const { title, description = site.description, home = false } = Astro.props;
 const pageTitle = title ? `${title} | ${site.name}` : `${site.name} · Software a medida para pymes`;
 const path = Astro.url.pathname;
 const canonical = Astro.site ? new URL(path, Astro.site).href : undefined;
@@ -49,9 +51,9 @@ const year = new Date().getFullYear();
   </head>
   <body>
     <a class="skip" href="#contenido">Saltar al contenido</a>
-    <header class="site-header">
+    <header class:list={['site-header', { 'site-header-home': home }]}>
       <div class="wrap header-inner">
-        <Logo />
+        {!home && <Logo />}
         <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="menu">
           <span class="visually-hidden">Menú</span><span class="menu-bars" aria-hidden="true"></span>
         </button>
@@ -59,32 +61,42 @@ const year = new Date().getFullYear();
           <nav aria-label="Principal">
             {links.map(({ href, label }) => <a href={href} aria-current={path.startsWith(href) ? 'page' : undefined}>{label}</a>)}
           </nav>
-          <a class="button button-primary header-contact" href="/contacto/" aria-current={path.startsWith('/contacto/') ? 'page' : undefined}>Hablemos <span aria-hidden="true">↗</span></a>
+          {home
+            ? <nav aria-label="Contacto"><a href="/contacto/">Contacto</a></nav>
+            : <a class="button button-primary header-contact" href="/contacto/" aria-current={path.startsWith('/contacto/') ? 'page' : undefined}>Hablemos</a>}
         </div>
       </div>
     </header>
     <main id="contenido"><slot /></main>
-    <footer class="footer">
-      <div class="wrap">
-        <div class="footer-top">
+    <footer class="footer" id="pie">
+      <p class="footer-name" aria-hidden="true">Robot.logic</p>
+      <div class="wrap-wide footer-row">
+        <ul class="footer-places" aria-label="Cómo contactar">
+          <li><a href="/contacto/">Cuéntanos tu proyecto</a></li>
+          {site.contactEmail && <li><a href={`mailto:${site.contactEmail}`}>{site.contactEmail}</a></li>}
+          {social.map(item => <li><a href={item.url} rel="me noopener" target="_blank">{item.label}</a></li>)}
+        </ul>
+        <nav class="footer-links" aria-label="Pie de página">
           <div>
-            <Logo class="footer-logo" />
-            <p class="footer-motto">{site.motto}</p>
+            <p class="footer-group">Servicios</p>
+            {services.map(service => <a href={serviceUrl(service.slug)}>{service.title}</a>)}
           </div>
-          <nav class="footer-nav" aria-label="Pie de página">
-            <a href="/servicios/">Servicios</a>
+          <div>
+            <p class="footer-group">Estudio</p>
             <a href="/proyectos/">Proyectos</a>
-            <a href="/estudio/">Estudio</a>
+            <a href="/estudio/">Quiénes somos</a>
             <a href="/contacto/">Contacto</a>
-            {social.map(item => <a href={item.url} rel="me noopener" target="_blank">{item.label} ↗</a>)}
-          </nav>
-        </div>
-        <div class="footer-bottom">
-          <span>© {year} {site.name}</span>
-          <a href="/aviso-legal/">Aviso legal</a>
-          <a href="/privacidad/">Privacidad</a>
-          {site.contactEmail && <a href={`mailto:${site.contactEmail}`}>{site.contactEmail}</a>}
-        </div>
+          </div>
+          <div>
+            <p class="footer-group">Legal</p>
+            <a href="/aviso-legal/">Aviso legal</a>
+            <a href="/privacidad/">Privacidad</a>
+          </div>
+        </nav>
+      </div>
+      <div class="wrap-wide footer-bottom">
+        <span>© {year} {site.name}. {site.motto}</span>
+        <a href="#contenido">Volver arriba</a>
       </div>
     </footer>
 

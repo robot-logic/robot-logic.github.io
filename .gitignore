@@ -12,3 +12,6 @@ dist/
 !/docs/referencias-visuales/
 /docs/referencias-visuales/*
 !/docs/referencias-visuales/logo-robot-logic.png
+
+# Herramientas de diseño locales
+.taste-skill/
