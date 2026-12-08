@@ -1,49 +1,57 @@
-// Recorrido de la introducción en 3D: cada bloque fija un estado de la escena y el scroll interpola entre ellos.
+// Recorrido de la portada. Cada bloque del HTML con data-stop fija un estado de la escena (cámara, brazo,
+// dispositivos) y el scroll interpola entre ellos. Los contenidos con data-overlay se muestran cerca de su parada:
+// los que llevan data-fit se encajan sobre la pantalla del dispositivo; el resto son tarjetas laterales.
 import { MathUtils, Vector3 } from 'three';
-import { BOX_ON_CONVEYOR, BOX_ON_TABLE, LAYOUT, SCREEN, createCell, targetFor, type ArmTarget, type BoxMode, type CellState } from './cell';
+import { BOX_ON_CONVEYOR, BOX_ON_TABLE, LAYOUT, createCell, targetFor, type ArmTarget, type BoxMode, type CellState } from './cell';
 import type { ScreenName } from './screens';
 
 type V = [number, number, number];
-interface Stop { cam: V; look: V; arm: ArmTarget; box?: BoxMode; open?: number; up?: V; screen?: ScreenName }
+interface Stop {
+  cam: V; look: V; arm: ArmTarget; box?: BoxMode; open?: number; up?: V; screen?: ScreenName;
+  ipad?: number; book?: number; video?: string; playing?: boolean; step?: number;
+}
 
-const D = LAYOUT.desk, S = SCREEN.center, T = BOX_ON_TABLE;
+const D = LAYOUT.desk, T = BOX_ON_TABLE;
 const above = (p: Vector3, dy: number) => targetFor({ x: p.x, y: p.y + dy, z: p.z });
 const REST: ArmTarget = { yaw: 15, reach: 1.75, height: 1.85 };
 const PARK: ArmTarget = { yaw: -45, reach: 1.6, height: 2.0 };
 const tableTurn = MathUtils.degToRad(targetFor(BOX_ON_TABLE).yaw - targetFor(BOX_ON_CONVEYOR).yaw);
 const fovFor = (aspect: number) => aspect < 1 ? MathUtils.clamp(34 / Math.pow(aspect, 0.75), 34, 62) : 34;
+const VIDEOS = ['cinematica', 'pid', 'omni', 'antena'];
+const v = (x: Vector3): V => [x.x, x.y, x.z];
 
-function stops(aspect: number): Record<string, Stop> {
+type Cell = ReturnType<typeof createCell>;
+
+function stops(cell: Cell, aspect: number): Record<string, Stop> {
   const tall = aspect < 1;
   const vis = 2 * Math.tan(MathUtils.degToRad(fovFor(aspect) / 2));
-  // Portada: la pantalla del monitor llena la vista.
-  const cover = Math.min(SCREEN.h / vis, SCREEN.w / (vis * aspect)) * 0.97;
-  const fit = Math.max(SCREEN.h / vis, SCREEN.w / (vis * aspect)) * 1.25;
-  const inicio: Stop = { cam: [S.x, S.y, S.z + (tall ? fit : cover)], look: [S.x, S.y, S.z], arm: REST, screen: 'hero' };
-  // Servicios: el escritorio a la derecha y el texto a la izquierda (en vertical, la pantalla arriba y el texto abajo).
-  const desk = (screen: ScreenName): Stop => tall
-    ? { cam: [S.x, S.y - 0.05, S.z + fit * 1.05], look: [S.x, S.y - 0.22, S.z], arm: REST, screen }
-    : { cam: [S.x - 0.2, S.y + 0.08, S.z + 1.5], look: [S.x - 0.3, S.y - 0.02, S.z], arm: REST, screen };
-  // Vista cenital de la caja, alineada con ella y con su interior llenando la pantalla.
+  // Cámara de frente a una pantalla: «fill» es la fracción de la vista que ocupa; «shift» la desplaza a la derecha
+  // (en metros) para dejar sitio a una tarjeta a la izquierda.
+  const facing = (name: string, fill: number, shift = 0): Pick<Stop, 'cam' | 'look'> => {
+    const f = cell.frame(name);
+    const right = new Vector3().crossVectors(f.up, f.normal).normalize();
+    const dist = Math.max(f.h / (vis * fill), f.w / (vis * aspect * fill));
+    const look = f.center.clone().addScaledVector(right, -shift);
+    return { cam: v(look.clone().addScaledVector(f.normal, dist)), look: v(look) };
+  };
+  const side = tall ? 0 : 1; // en vertical la tarjeta va abajo, no a un lado
+  const mon = cell.frame('monitor');
+  const cover = Math.min(mon.h / vis, mon.w / (vis * aspect)) * 0.97;
   const [long, short] = [0.92 / 0.82, 0.68 / 0.82];
   const [sw, sh] = tall ? [short, long] : [long, short];
   const dist = Math.max(sh / vis, sw / (vis * aspect)) + 0.18;
   const up: V = tall ? [Math.cos(tableTurn), 0, -Math.sin(tableTurn)] : [Math.sin(tableTurn), 0, Math.cos(tableTurn)];
-  const dentro: Stop = { cam: [T.x, T.y - 0.18 + dist, T.z + 0.0005], look: [T.x, T.y - 0.6, T.z], arm: PARK, box: 'table', open: 1, up };
-  const O = (cam: V, look: V, screen: ScreenName = 'hero'): Stop => ({ cam, look, arm: REST, screen });
-  return {
-    inicio,
-    escritorio: { cam: [D.x + 0.55, D.top + 0.8, D.z + 2.5], look: [D.x, D.top + 0.22, D.z - 0.1], arm: REST, screen: 'hero' },
-    // Recorrido por la oficina mientras pasa el contenido.
-    'tour-hero': O([-2.4, 1.55, 4.7], [-4.6, 1.0, 1.3]),
-    'tour-problema': O([-6.0, 1.45, 4.3], [-4.1, 1.0, 1.1], 'apps'),
-    'tour-servicios': O([-3.5, 1.25, 3.1], [-4.4, 1.0, 1.4], 'claude'),
-    'tour-videos': O([-6.4, 1.8, -2.2], [-3.2, 1.2, 0.8], 'marketing'),
-    'tour-proyectos': O([-0.6, 1.9, 5.4], [-3.2, 1.2, -2.4], 'marketing'),
-    'tour-proceso': O([-4.0, 3.9, 5.6], [-3.6, 0.3, -0.4], 'apps'),
-    'tour-equipo': O([-2.6, 1.35, 3.6], [-5.2, 1.3, -2.6], 'hero'),
-    'tour-contacto': O([-1.4, 2.0, 5.4], [0.4, 1.2, -0.6], 'hero'),
-    giro: { cam: [5.6, 3.3, 5.2], look: [1.7, 1.0, 0.3], arm: above(BOX_ON_CONVEYOR, 0.6) },
+  // En pantalla ancha la caja se desplaza a la derecha para dejar sitio a la tarjeta final.
+  const right = new Vector3(0, -1, 0).cross(new Vector3(...up)).normalize().multiplyScalar(tall ? 0 : -0.2);
+  const dentro: Stop = { cam: [T.x + right.x, T.y - 0.18 + dist * 1.3, T.z + 0.0005 + right.z], look: [T.x + right.x, T.y - 0.6, T.z + right.z], arm: PARK, box: 'table', open: 1, up };
+  const s: Record<string, Stop> = {
+    inicio: { cam: v(mon.center.clone().addScaledVector(mon.normal, tall ? cover * 1.6 : cover)), look: v(mon.center), arm: REST, screen: 'hero' },
+    sala: { cam: [D.x + 1.7, D.top + 1.05, D.z + 2.7], look: [D.x - 0.35, D.top + 0.1, D.z - 0.4], arm: REST, screen: 'hero' },
+    ipad: { ...facing('ipad', tall ? 0.92 : 0.84), arm: REST, ipad: 1, screen: 'hero' },
+    ipad2: { ...facing('ipad', tall ? 0.92 : 0.84), arm: REST, ipad: 1, screen: 'hero' },
+    estanteria: { cam: [-4.1, 1.75, -1.0], look: tall ? [-4.7, 1.3, -3.5] : [-5.1, 1.3, -3.5], arm: REST, screen: 'hero' },
+    pregunta: { ...facing('monitor', tall ? 0.95 : 0.84), arm: REST, screen: 'pregunta' },
+    giro: { cam: [5.6, 3.3, 5.2], look: [1.7, 1.0, 0.3], arm: above(BOX_ON_CONVEYOR, 0.6), screen: 'pregunta' },
     coger: { cam: [5.0, 2.4, 4.4], look: [2.0, 1.0, 0.8], arm: targetFor(BOX_ON_CONVEYOR), box: 'held' },
     subir: { cam: [4.8, 2.9, 3.6], look: [1.8, 1.2, 0.4], arm: above(BOX_ON_CONVEYOR, 0.75), box: 'held' },
     llevar: { cam: [3.9, 3.5, 1.4], look: [0.6, 1.0, -1.6], arm: above(T, 0.8), box: 'held' },
@@ -53,6 +61,14 @@ function stops(aspect: number): Record<string, Stop> {
     presentar: { ...dentro, open: 2 },
     presentar2: { ...dentro, open: 2 },
   };
+  [0, 1, 2].forEach(i => {
+    const f = cell.frame(`book${i}`);
+    const look = f.center.clone().add(new Vector3(side * -0.14, 0, 0.09));
+    s[`libro${i}`] = { cam: v(look.clone().add(new Vector3(0.04, 0.06, tall ? 1.2 : 0.8))), look: v(look), arm: REST, book: i, screen: 'hero' };
+  });
+  VIDEOS.forEach((slug, i) => { s[`movil${i}`] = { ...facing('phone', tall ? 0.55 : 0.72, side * 0.07), arm: REST, video: slug, playing: true, screen: 'hero' }; });
+  [0, 1, 2, 3].forEach(i => { s[`paso${i}`] = { ...facing('laptop', tall ? 0.9 : 0.6, side * 0.13), arm: REST, step: i, screen: 'hero' }; });
+  return s;
 }
 
 const v3 = (a: V) => new Vector3(...a);
@@ -65,18 +81,43 @@ export function startStory(opts: { canvas: HTMLCanvasElement; base: string; onRe
   const cell = createCell(opts.canvas, opts.base, () => { opts.onReady(); measure(); tick(); });
   const blocks = [...document.querySelectorAll<HTMLElement>('[data-stop]')];
   const hero = document.querySelector<HTMLElement>('[data-intro-hero]');
+  const overlays = [...document.querySelectorAll<HTMLElement>('[data-overlay]')];
   const labels = [...document.querySelectorAll<HTMLElement>('[data-item]')];
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let STOPS = stops(innerWidth / innerHeight);
+  let STOPS: Record<string, Stop> = {};
   let anchors: { y: number; stop: Stop; name: string }[] = [];
+  let byName: Record<string, number> = {};
+  let shown = -1, raf = 0;
+
+  // Elección del servicio en el monitor: cambia el contenido de la caja y el enlace final.
+  const choiceButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-choice]')];
+  const finals = [...document.querySelectorAll<HTMLElement>('[data-final]')];
+  function choose(i: number) {
+    cell.setChoice(i);
+    choiceButtons.forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.choice) === i)));
+    finals.forEach(el => { el.hidden = Number(el.dataset.final) !== i; });
+    labels.forEach(el => { el.hidden = Number(el.dataset.set) !== i; });
+    tick();
+  }
+  choiceButtons.forEach(b => b.addEventListener('click', () => {
+    choose(Number(b.dataset.choice));
+    // Tras elegir, el recorrido sigue solo hasta el brazo.
+    const next = anchors.find(a => a.name === 'giro');
+    if (next) scrollTo({ top: next.y, behavior: reduce ? 'auto' : 'smooth' });
+  }));
+  choose(0);
+  cell.setChoice(0, false);
+  choiceButtons.forEach(b => b.setAttribute('aria-pressed', 'false'));
 
   function measure() {
-    STOPS = stops(innerWidth / Math.max(1, innerHeight));
+    STOPS = stops(cell, innerWidth / Math.max(1, innerHeight));
     anchors = blocks.filter(el => STOPS[el.dataset.stop!]).map(el => {
       const r = el.getBoundingClientRect();
       return { y: r.top + scrollY + r.height / 2 - innerHeight / 2, stop: STOPS[el.dataset.stop!], name: el.dataset.stop! };
     }).sort((a, b) => a.y - b.y);
     if (anchors.length) anchors[0].y = Math.min(anchors[0].y, 0);
+    byName = Object.fromEntries(anchors.map(a => [a.name, a.y]));
+    document.documentElement.classList.toggle('is-compact', innerWidth < 760);
   }
 
   function stateAt(y: number) {
@@ -85,6 +126,7 @@ export function startStory(opts: { canvas: HTMLCanvasElement; base: string; onRe
     const a = anchors[i], b = anchors[Math.min(i + 1, anchors.length - 1)];
     const raw = b.y === a.y ? 0 : MathUtils.clamp((y - a.y) / (b.y - a.y), 0, 1);
     const t = ease(raw);
+    const near = raw < 0.5 ? a.stop : b.stop;
     const s: CellState = {
       cam: v3(a.stop.cam).lerp(v3(b.stop.cam), t),
       look: v3(a.stop.look).lerp(v3(b.stop.look), t),
@@ -92,36 +134,55 @@ export function startStory(opts: { canvas: HTMLCanvasElement; base: string; onRe
       box: y < a.y ? 'conveyor' : (a.stop.box ?? 'conveyor'),
       open: MathUtils.lerp(a.stop.open ?? 0, b.stop.open ?? 0, t),
       up: v3(a.stop.up ?? [0, 1, 0]).lerp(v3(b.stop.up ?? [0, 1, 0]), t).normalize(),
-      screen: (raw < 0.5 ? a.stop.screen : b.stop.screen) ?? a.stop.screen ?? 'hero',
+      screen: near.screen ?? 'hero',
+      ipad: MathUtils.lerp(a.stop.ipad ?? 0, b.stop.ipad ?? 0, t),
+      book: MathUtils.lerp(a.stop.book ?? (b.stop.book ?? 0) - 1.5, b.stop.book ?? (a.stop.book ?? 0) + 1.5, t),
+      video: near.video ?? 'cinematica',
+      playing: !!near.playing,
+      step: near.step ?? 0,
     };
-    return { s, first: a.name === 'inicio' ? raw : 1 };
+    return { s, first: a.name === 'inicio' ? raw : 1, name: raw < 0.5 ? a.name : b.name };
   }
 
-  let shown = -1, raf = 0;
   function frame() {
     raf = 0;
     if (!anchors.length) measure();
     const target = scrollY;
     shown = shown < 0 || reduce ? target : shown + (target - shown) * 0.16;
     if (Math.abs(target - shown) < 0.5) shown = target;
-    const { s, first } = stateAt(shown);
+    const { s, first, name } = stateAt(shown);
     cell.apply(s);
-    // La portada en HTML se funde con la pantalla del monitor cuando la cámara empieza a alejarse.
     if (hero) {
       const o = 1 - MathUtils.clamp((first - 0.03) / 0.25, 0, 1);
       hero.style.opacity = String(o);
       hero.style.visibility = o > 0.01 ? 'visible' : 'hidden';
     }
-    // Etiquetas de los proyectos sobre cada objeto de la caja.
+    // Contenidos: visibles cerca de su parada; los de pantalla, encajados sobre el dispositivo.
+    const compact = innerWidth < 760;
+    overlays.forEach(el => {
+      const names = el.dataset.overlay!.split(' ');
+      const d = Math.min(...names.map(n => Math.abs(shown - (byName[n] ?? -1e9))));
+      const o = MathUtils.clamp(1.5 - d / (innerHeight * 0.3), 0, 1);
+      el.style.opacity = String(o);
+      el.style.visibility = o > 0.02 ? 'visible' : 'hidden';
+      if (el.dataset.fit && !compact && o > 0.02) {
+        const r = cell.screenRect(el.dataset.fit);
+        const bw = el.offsetWidth || 1;
+        el.style.transform = `translate(${r.left}px, ${r.top}px) scale(${r.width / bw})`;
+      } else if (el.dataset.fit) el.style.transform = '';
+      if (el.dataset.track !== undefined) el.dataset.current = String(Math.max(0, names.indexOf(name)));
+    });
     const o = MathUtils.clamp((s.open - 1.4) / 0.6, 0, 1);
     const pts = o > 0.01 ? cell.itemScreenPoints() : [];
-    labels.forEach((el, i) => {
+    labels.forEach(el => {
+      const i = Number(el.dataset.item);
       el.style.opacity = String(o);
-      el.style.visibility = o > 0.01 ? 'visible' : 'hidden';
+      el.style.visibility = o > 0.01 && !el.hidden ? 'visible' : 'hidden';
       if (pts[i]) el.style.transform = `translate(${pts[i].x}px, ${pts[i].y}px) translate(-50%, 0)`;
     });
     cell.render();
-    if (shown !== target) raf = requestAnimationFrame(frame);
+    // Mientras el móvil reproduce un vídeo, la escena se sigue dibujando.
+    if (shown !== target || s.playing) raf = requestAnimationFrame(frame);
   }
   function tick() { if (!raf) raf = requestAnimationFrame(frame); }
 

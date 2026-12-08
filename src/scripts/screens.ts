@@ -2,7 +2,9 @@
 // Se dibuja en un canvas que la escena usa como textura. Los datos son ilustrativos.
 export const SCREEN_W = 1920;
 export const SCREEN_H = 1080;
-export type ScreenName = 'hero' | 'apps' | 'claude' | 'marketing';
+export type ScreenName = 'hero' | 'apps' | 'claude' | 'marketing' | 'pregunta';
+let questionChoice = -1;
+export const setQuestionChoice = (i: number) => { questionChoice = i; };
 
 const NAVY = '#0a1638', INK = '#0a1638', MUTED = '#5a6886', CYAN = '#19e3ee', CYAN_D = '#08959f', BG = '#f5f6f8', CARD = '#ffffff', LINE = '#e3e7ee';
 const DISPLAY = '"Outfit Variable", Outfit, system-ui, sans-serif';
@@ -65,6 +67,7 @@ export function drawScreen(g: CanvasRenderingContext2D, name: ScreenName, base: 
   const again = () => { drawScreen(g, name, base, () => {}); redraw(); };
   if (document.fonts && document.fonts.status !== 'loaded') document.fonts.ready.then(again);
 
+  if (name === 'pregunta') { drawQuestion(g, questionChoice); return; }
   if (name === 'hero') {
     g.fillStyle = BG; g.fillRect(0, 0, SCREEN_W, SCREEN_H);
     drawLogo(g, SCREEN_W / 2 - 150, 150, 320);
@@ -160,4 +163,76 @@ export function drawScreen(g: CanvasRenderingContext2D, name: ScreenName, base: 
   });
   text(g, 'Origen de cada consulta: enlace de cada vídeo', 80, 760, 34, MUTED, 500);
   ['TikTok', 'Instagram', 'YouTube'].forEach((s, i) => pill(g, s, 80 + i * 230, 840, '#e3ecff', INK));
+}
+
+// Pantallas de los demás dispositivos: iPad, portátil y los objetos de la caja final.
+export const STEP_TITLES = ['Nos contáis el proceso', 'Lo dibujamos', 'Primera versión', 'Medimos y ajustamos'];
+export function drawDevice(g: CanvasRenderingContext2D, kind: string, index: number, base: string, redraw: () => void) {
+  const W = g.canvas.width, H = g.canvas.height, k = W / 1400;
+  const again = () => { drawDevice(g, kind, index, base, () => {}); redraw(); };
+  if (document.fonts && document.fonts.status !== 'loaded') document.fonts.ready.then(again);
+  const T = (s: string, x: number, y: number, size: number, color = INK, weight = 500, font = BODY) => text(g, s, x * k, y * k, size * k, color, weight, font);
+  if (kind === 'ipad-off') { g.fillStyle = '#05060a'; g.fillRect(0, 0, W, H); return; }
+  if (kind === 'ipad-on') {
+    g.fillStyle = BG; g.fillRect(0, 0, W, H);
+    drawLogo(g, 90 * k, 90 * k, 90 * k);
+    T('Menos trabajo manual.', 90, 380, 104, INK, 650, DISPLAY);
+    T('Más lógica.', 90, 500, 104, CYAN_D, 650, DISPLAY);
+    T('Apps a medida, automatizaciones y flujos con Claude.', 90, 600, 40, MUTED);
+    rr(g, 90 * k, 680 * k, 460 * k, 96 * k, 48 * k, CYAN);
+    T('Cuéntanos tu proyecto', 130, 742, 38, NAVY, 600);
+    return;
+  }
+  if (kind === 'laptop') {
+    g.fillStyle = BG; g.fillRect(0, 0, W, H);
+    T('De la tarea manual a la herramienta', 80, 120, 52, INK, 650, DISPLAY);
+    STEP_TITLES.forEach((s, i) => {
+      const x = 80 + i * 320, y = 220, on = i === index, done = i < index;
+      rr(g, x * k, y * k, 290 * k, 520 * k, 28 * k, on ? NAVY : CARD);
+      g.fillStyle = on ? CYAN : done ? CYAN_D : LINE; g.beginPath(); g.arc((x + 60) * k, (y + 70) * k, 30 * k, 0, Math.PI * 2); g.fill();
+      T(String(i + 1), x + 50, y + 84, 36, on ? NAVY : done ? '#ffffff' : MUTED, 650, DISPLAY);
+      const words = s.split(' '); let line = '', ly = y + 190;
+      words.forEach(w => { if ((line + w).length > 11) { T(line.trim(), x + 30, ly, 40, on ? '#ffffff' : INK, 650, DISPLAY); line = ''; ly += 52; } line += w + ' '; });
+      T(line.trim(), x + 30, ly, 40, on ? '#ffffff' : INK, 650, DISPLAY);
+    });
+    return;
+  }
+  // Objetos de la caja: pantallas de ejemplo.
+  if (kind === 'app-phone') {
+    g.fillStyle = BG; g.fillRect(0, 0, W, H);
+    const s = W / 300;
+    rr(g, 0, 0, W, 70 * s, 0, NAVY); text(g, 'Pedidos', 20 * s, 46 * s, 26 * s, '#ffffff', 650, DISPLAY);
+    ['N.º 1042', 'N.º 1043', 'N.º 1044', 'N.º 1045', 'N.º 1046'].forEach((n, i) => {
+      rr(g, 16 * s, (90 + i * 92) * s, 268 * s, 78 * s, 14 * s, CARD);
+      text(g, n, 32 * s, (136 + i * 92) * s, 20 * s, INK, 600);
+      rr(g, 190 * s, (112 + i * 92) * s, 78 * s, 32 * s, 16 * s, i % 2 ? '#fff1d6' : '#d9f7ea');
+    });
+    return;
+  }
+  if (kind === 'app-panel') {
+    g.fillStyle = BG; g.fillRect(0, 0, W, H);
+    const s = W / 1000;
+    text(g, 'Panel del día', 40 * s, 80 * s, 46 * s, INK, 650, DISPLAY);
+    [0.5, 0.75, 0.6, 0.9, 0.7, 0.95, 0.8].forEach((v, i) => rr(g, (60 + i * 125) * s, (620 - v * 440) * s, 80 * s, v * 440 * s, 10 * s, i === 5 ? CYAN : '#c9d6ee'));
+    return;
+  }
+  if (kind === 'video-phone') {
+    g.fillStyle = NAVY; g.fillRect(0, 0, W, H);
+    const img = new Image(); img.onload = () => { g.drawImage(img, 0, 0, W, H); redraw(); }; img.src = `${base}/media/videos/pid.webp`;
+    return;
+  }
+}
+
+export function drawQuestion(g: CanvasRenderingContext2D, choice: number) {
+  g.fillStyle = BG; g.fillRect(0, 0, SCREEN_W, SCREEN_H);
+  text(g, '¿Qué tarea os gustaría que hiciera un robot?', 90, 170, 76, INK, 650, DISPLAY);
+  const cards = [['Apps y automatización', 'Aplicaciones internas e integraciones'], ['Claude para empresas', 'Una tarea, un piloto y formación'], ['Marketing digital', 'Contenidos y medición de consultas']];
+  cards.forEach(([t, d], i) => {
+    const x = 90 + i * 590, on = i === choice;
+    rr(g, x, 280, 550, 620, 36, on ? NAVY : CARD);
+    text(g, t, x + 50, 520, 50, on ? '#ffffff' : INK, 650, DISPLAY);
+    text(g, d, x + 50, 600, 30, on ? '#cfd8ee' : MUTED, 500);
+    rr(g, x + 50, 780, 220, 64, 32, on ? CYAN : BG);
+    text(g, on ? 'Elegido' : 'Elegir', x + 80, 822, 28, NAVY, 600);
+  });
 }

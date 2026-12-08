@@ -4,7 +4,7 @@ import {
   ACESFilmicToneMapping, AmbientLight, CanvasTexture, ClampToEdgeWrapping, Color, CylinderGeometry, DirectionalLight,
   Fog, Group, HemisphereLight, MathUtils, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, Object3D,
   PerspectiveCamera, PlaneGeometry, PMREMGenerator, RepeatWrapping, Scene, SphereGeometry, SRGBColorSpace,
-  TextureLoader, TorusGeometry, Vector3, WebGLRenderer,
+  Texture, TextureLoader, TorusGeometry, Vector3, VideoTexture, WebGLRenderer, Shape, ExtrudeGeometry, ConeGeometry, Quaternion,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -15,7 +15,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { drawScreen, SCREEN_W, SCREEN_H, type ScreenName } from './screens';
+import { drawScreen, drawDevice, setQuestionChoice, SCREEN_W, SCREEN_H, type ScreenName } from './screens';
 
 // Geometría del brazo, en metros, medida sobre el modelo CAD.
 const A2 = { r: 0.33, y: 1.33 };
@@ -64,12 +64,18 @@ const D = LAYOUT.desk;
 export const BOX_ON_CONVEYOR = new Vector3(LAYOUT.conveyor.x, LAYOUT.conveyor.top + B.h, 1.25);
 export const BOX_ON_TABLE = new Vector3(LAYOUT.table.x, LAYOUT.table.top + B.h, LAYOUT.table.z);
 // Pantalla del monitor, mirando hacia +z.
-export const SCREEN = { w: 0.62, h: 0.62 * SCREEN_H / SCREEN_W, center: new Vector3(D.x, D.top + 0.33, D.z - 0.18) };
+// Pantalla del monitor ASUS (modelo CAD), mirando hacia +z.
+export const SCREEN = { w: 0.48, h: 0.27, center: new Vector3(D.x, D.top + 0.075 + 0.1615, D.z - 0.2 + 0.0012) };
+export const BOOKS = ['Apps y automatización', 'Claude para empresas', 'Marketing digital'];
 
 export type BoxMode = 'conveyor' | 'held' | 'table';
-export interface CellState { cam: Vector3; look: Vector3; arm: ArmTarget; box: BoxMode; open: number; up?: Vector3; screen: ScreenName }
+export interface CellState {
+  cam: Vector3; look: Vector3; arm: ArmTarget; box: BoxMode; open: number; up?: Vector3; screen: ScreenName;
+  ipad?: number; book?: number; video?: string; playing?: boolean; step?: number;
+}
 
 export function createCell(canvas: HTMLCanvasElement, base: string, onReady: () => void) {
+  let dirty = true;
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
   renderer.outputColorSpace = SRGBColorSpace;
@@ -104,6 +110,18 @@ export function createCell(canvas: HTMLCanvasElement, base: string, onReady: () 
       return tx;
     };
     return { map: t('Diffuse', true), roughnessMap: t('Rough'), normalMap: t('nor_gl') };
+  };
+  // Materiales de ambientCG (CC0): color, rugosidad, normales y, si lo hay, metal.
+  const acg = (id: string, repeat: number, metal = false) => {
+    const t = (m: string, color = false) => {
+      const tx = texLoader.load(`${base}/textures/acg/${id}_${m}.webp`, () => { dirty = true; });
+      tx.wrapS = tx.wrapT = RepeatWrapping;
+      tx.repeat.set(repeat, repeat);
+      tx.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      if (color) tx.colorSpace = SRGBColorSpace;
+      return tx;
+    };
+    return { map: t('Color', true), roughnessMap: t('Roughness'), normalMap: t('NormalGL'), ...(metal ? { metalnessMap: t('Metalness') } : {}) };
   };
 
   const camera = new PerspectiveCamera(34, 1, 0.02, 80);
@@ -170,16 +188,16 @@ export function createCell(canvas: HTMLCanvasElement, base: string, onReady: () 
   }, true);
 
   // ---------- Materiales ----------
-  const aluminium = new MeshPhysicalMaterial({ color: '#c9ced6', metalness: 1, roughness: 0.38, roughnessMap: brushed, anisotropy: 0.7 });
+  const aluminium = new MeshPhysicalMaterial({ color: '#ffffff', metalness: 1, roughness: 1, ...acg('Metal051A', 2, true) });
   const darkAlu = new MeshPhysicalMaterial({ color: '#4a505b', metalness: 0.9, roughness: 0.42, roughnessMap: brushed, anisotropy: 0.5 });
   const chrome = new MeshPhysicalMaterial({ color: '#d7dbe2', metalness: 1, roughness: 0.16 });
   const rubber = new MeshStandardMaterial({ color: '#1a1b1f', roughness: 0.9 });
   const powderNavy = new MeshPhysicalMaterial({ color: '#0a1638', metalness: 0.25, roughness: 0.48, roughnessMap: grain, clearcoat: 0.25, clearcoatRoughness: 0.4 });
   const powderWhite = new MeshPhysicalMaterial({ color: '#f2f2f0', metalness: 0.1, roughness: 0.45, roughnessMap: grain, clearcoat: 0.2 });
   const laminate = new MeshPhysicalMaterial({ color: '#e3e5e8', roughness: 0.55, roughnessMap: grain, clearcoat: 0.15, clearcoatRoughness: 0.5 });
-  const crateMat = new MeshPhysicalMaterial({ color: '#173a8c', roughness: 0.42, roughnessMap: grain, clearcoat: 0.3, clearcoatRoughness: 0.35 });
+  const crateMat = new MeshPhysicalMaterial({ color: '#ffffff', roughness: 1, clearcoat: 0.2, clearcoatRoughness: 0.4, ...acg('Plastic008', 2) });
   const crateDark = new MeshStandardMaterial({ color: '#07112e', roughness: 0.8 });
-  const wallMat = new MeshStandardMaterial({ color: '#ffffff', roughness: 1, ...pbr('white_plaster_02', 4) });
+  const wallMat = new MeshStandardMaterial({ color: '#ffffff', roughness: 1, ...acg('Plaster001', 3) });
   const blackPlastic = new MeshPhysicalMaterial({ color: '#16181d', roughness: 0.35, clearcoat: 0.4, clearcoatRoughness: 0.3 });
   const cyanLed = new MeshStandardMaterial({ color: '#19e3ee', emissive: new Color('#19e3ee'), emissiveIntensity: 1.6 });
 
@@ -199,7 +217,7 @@ export function createCell(canvas: HTMLCanvasElement, base: string, onReady: () 
   }
 
   // ---------- Sala ----------
-  const floor = new Mesh(new PlaneGeometry(40, 40), new MeshPhysicalMaterial({ roughness: 1, clearcoat: 0.2, clearcoatRoughness: 0.5, ...pbr('laminate_floor_02', 16) }));
+  const floor = new Mesh(new PlaneGeometry(40, 40), new MeshPhysicalMaterial({ roughness: 1, clearcoat: 0.2, clearcoatRoughness: 0.5, ...acg('WoodFloor051', 14) }));
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = FLOOR;
   floor.receiveShadow = true;
@@ -234,16 +252,13 @@ export function createCell(canvas: HTMLCanvasElement, base: string, onReady: () 
 
   // ---------- Escritorio con monitor ----------
   const desk = new Group();
-  rbox(D.w, 0.03, D.d, 0.008, new MeshPhysicalMaterial({ map: wood, roughness: 0.5, clearcoat: 0.3, clearcoatRoughness: 0.35 }), D.x, D.top - 0.015, D.z, desk);
+  rbox(D.w, 0.03, D.d, 0.008, new MeshPhysicalMaterial({ roughness: 1, clearcoat: 0.3, clearcoatRoughness: 0.35, ...acg('Wood090A', 1) }), D.x, D.top - 0.015, D.z, desk);
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) rbox(0.05, D.top - FLOOR - 0.03, 0.05, 0.01, powderWhite, D.x + sx * (D.w / 2 - 0.08), (D.top + FLOOR) / 2 - 0.015, D.z + sz * (D.d / 2 - 0.1), desk);
     rbox(0.05, 0.05, D.d - 0.15, 0.01, powderWhite, D.x + sx * (D.w / 2 - 0.08), D.top - 0.06, D.z, desk);
   }
   rbox(D.w - 0.2, 0.05, 0.05, 0.01, powderWhite, D.x, D.top - 0.06, D.z - D.d / 2 + 0.1, desk);
   const S = SCREEN;
-  rbox(0.24, 0.012, 0.18, 0.006, darkAlu, S.center.x, D.top + 0.006, S.center.z - 0.04, desk);
-  rbox(0.05, 0.2, 0.03, 0.008, darkAlu, S.center.x, D.top + 0.11, S.center.z - 0.06, desk);
-  rbox(S.w + 0.022, S.h + 0.022, 0.025, 0.006, blackPlastic, S.center.x, S.center.y, S.center.z - 0.013, desk);
   const screenCanvas = document.createElement('canvas');
   screenCanvas.width = SCREEN_W; screenCanvas.height = SCREEN_H;
   const screenTex = new CanvasTexture(screenCanvas);
@@ -261,16 +276,158 @@ export function createCell(canvas: HTMLCanvasElement, base: string, onReady: () 
     screenTex.needsUpdate = true;
     dirty = true;
   }
+  // ---------- Dispositivos del escritorio ----------
+  // Cada pantalla guarda su marco (centro, normal, vertical y tamaño) para que el recorrido sepa
+  // dónde poner la cámara y dónde encajar el contenido HTML encima.
+  const frames: Record<string, { mesh: Mesh; w: number; h: number }> = {};
+  const glassMat = (tex: Texture | null, intensity = 1) =>
+    new MeshPhysicalMaterial({ color: '#000000', emissive: new Color('#ffffff'), emissiveMap: tex, emissiveIntensity: intensity, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05 });
+  function canvasScreen(w: number, h: number) {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = maxAniso;
+    return { c, g: c.getContext('2d')!, t };
+  }
+  frames.monitor = { mesh: screen, w: S.w, h: S.h };
+
+  // iPad en un soporte de aluminio, en horizontal y algo inclinado hacia atrás.
+  const ipadScr = canvasScreen(1400, 1000);
+  drawDevice(ipadScr.g, 'ipad-off', 0, base, () => { ipadScr.t.needsUpdate = true; dirty = true; });
+  const ipad = new Group();
+  const ipadBody = rbox(0.2478, 0.1789, 0.0064, 0.012, aluminium, 0, 0, -0.0032, ipad);
+  void ipadBody;
+  rbox(0.2448, 0.1759, 0.0012, 0.01, blackPlastic, 0, 0, 0.0006, ipad);
+  const ipadMat = glassMat(ipadScr.t, 0);
+  const ipadScreen = new Mesh(new PlaneGeometry(0.2328, 0.1638), ipadMat);
+  ipadScreen.position.z = 0.0013;
+  ipad.add(ipadScreen);
+  const ipadStand = new Group();
+  rbox(0.14, 0.006, 0.12, 0.003, aluminium, 0, 0.003, 0, ipadStand);
+  const back = rbox(0.12, 0.13, 0.006, 0.003, aluminium, 0, 0.065, -0.045, ipadStand); back.rotation.x = -0.28;
+  rbox(0.14, 0.012, 0.012, 0.004, aluminium, 0, 0.012, 0.035, ipadStand);
+  ipad.position.set(0, 0.095, 0.0);
+  ipad.rotation.x = -0.26;
+  ipadStand.add(ipad);
+  ipadStand.position.set(D.x - 0.53, D.top, D.z - 0.06);
+  ipadStand.rotation.y = 0.28;
+  scene.add(ipadStand);
+  frames.ipad = { mesh: ipadScreen, w: 0.2328, h: 0.1638 };
+
+  // Móvil en un soporte, en vertical, reproduciendo los vídeos del canal.
+  const video = document.createElement('video');
+  Object.assign(video, { muted: true, loop: true, playsInline: true, crossOrigin: 'anonymous', preload: 'none' });
+  video.setAttribute('muted', ''); video.setAttribute('playsinline', '');
+  const videoTex = new VideoTexture(video); videoTex.colorSpace = SRGBColorSpace;
+  const posterTex = new TextureLoader().load(`${base}/media/videos/cinematica.webp`, () => { dirty = true; });
+  posterTex.colorSpace = SRGBColorSpace;
+  const phoneDesk = new Group();
+  const phoneDev = new Group();
+  rbox(0.0716, 0.1476, 0.0078, 0.011, blackPlastic, 0, 0, -0.0039, phoneDev);
+  const phoneDeskMat = glassMat(posterTex, 0.95);
+  const phoneDeskScreen = new Mesh(new PlaneGeometry(0.0676, 0.1436), phoneDeskMat);
+  phoneDeskScreen.position.z = 0.0003;
+  phoneDev.add(phoneDeskScreen);
+  rbox(0.022, 0.006, 0.004, 0.002, blackPlastic, 0, 0.066, 0.0005, phoneDev); // isla de la cámara frontal
+  phoneDev.position.set(0, 0.085, 0.004);
+  phoneDev.rotation.x = -0.32;
+  rbox(0.08, 0.008, 0.07, 0.004, darkAlu, 0, 0.004, 0, phoneDesk);
+  const pBack = rbox(0.06, 0.1, 0.006, 0.003, darkAlu, 0, 0.05, -0.022, phoneDesk); pBack.rotation.x = -0.32;
+  rbox(0.08, 0.012, 0.01, 0.003, darkAlu, 0, 0.014, 0.03, phoneDesk);
+  phoneDesk.add(phoneDev);
+  phoneDesk.position.set(D.x - 0.3, D.top, D.z + 0.17);
+  phoneDesk.rotation.y = 0.32;
+  scene.add(phoneDesk);
+  frames.phone = { mesh: phoneDeskScreen, w: 0.0676, h: 0.1436 };
+  let videoSlug = '';
+  function setVideo(slug: string, playing: boolean) {
+    if (slug && slug !== videoSlug) {
+      videoSlug = slug;
+      video.src = `${base}/media/videos/${slug}.mp4`;
+      video.poster = `${base}/media/videos/${slug}.webp`;
+      phoneDeskMat.emissiveMap = posterTex;
+      new TextureLoader().load(video.poster, t => { t.colorSpace = SRGBColorSpace; if (video.paused) { phoneDeskMat.emissiveMap = t; phoneDeskMat.needsUpdate = true; dirty = true; } });
+    }
+    if (playing && video.paused && video.src) {
+      video.play().then(() => { phoneDeskMat.emissiveMap = videoTex; phoneDeskMat.needsUpdate = true; }).catch(() => {});
+    } else if (!playing && !video.paused) video.pause();
+  }
+
+  // Portátil abierto a la derecha del escritorio.
+  const lapScr = canvasScreen(1440, 900);
+  const laptop = new Group();
+  rbox(0.304, 0.011, 0.215, 0.008, aluminium, 0, 0.0055, 0, laptop);
+  rbox(0.27, 0.0015, 0.1, 0.002, blackPlastic, 0, 0.0115, -0.03, laptop); // teclado
+  rbox(0.11, 0.001, 0.07, 0.004, darkAlu, 0, 0.0113, 0.065, laptop); // trackpad
+  const lid = new Group();
+  rbox(0.304, 0.205, 0.006, 0.008, aluminium, 0, 0.1025, -0.003, lid);
+  rbox(0.296, 0.197, 0.001, 0.006, blackPlastic, 0, 0.1025, 0.0006, lid);
+  const lapMat = glassMat(lapScr.t, 1);
+  const lapScreen = new Mesh(new PlaneGeometry(0.284, 0.178), lapMat);
+  lapScreen.position.set(0, 0.104, 0.0012);
+  lid.add(lapScreen);
+  lid.position.set(0, 0.011, -0.104);
+  lid.rotation.x = -0.28;
+  laptop.add(lid);
+  laptop.position.set(D.x + 0.52, D.top, D.z + 0.02);
+  laptop.rotation.y = -0.42;
+  scene.add(laptop);
+  frames.laptop = { mesh: lapScreen, w: 0.284, h: 0.178 };
+  let lapStep = -1;
+  function setStep(i: number) {
+    if (i === lapStep) return;
+    lapStep = i;
+    drawDevice(lapScr.g, 'laptop', i, base, () => { lapScr.t.needsUpdate = true; dirty = true; });
+    lapScr.t.needsUpdate = true;
+  }
+  setStep(0);
+
+  // Tres libros en la estantería: uno por servicio, con el lomo hacia la sala.
+  const bookCols = [['#0a1638', '#19e3ee'], ['#f3efe8', '#0a1638'], ['#19c6d0', '#0a1638']];
+  const books: Group[] = [];
+  const bookBase = new Vector3(-4.86, FLOOR + 1.322, -3.49);
+  BOOKS.forEach((title, i) => {
+    const [bg, fg] = bookCols[i];
+    // El lomo se dibuja en un lienzo con su misma proporción (estrecho y alto) para que el texto no se deforme.
+    const sc = document.createElement('canvas'); sc.width = 180; sc.height = 1040;
+    const sg = sc.getContext('2d')!;
+    const paint = () => {
+      sg.fillStyle = bg; sg.fillRect(0, 0, sc.width, sc.height);
+      sg.fillStyle = fg; sg.fillRect(30, 40, 120, 8); sg.fillRect(30, sc.height - 48, 120, 8);
+      sg.save(); sg.translate(sc.width / 2 + 22, sc.height - 110); sg.rotate(-Math.PI / 2);
+      sg.font = '650 64px "Outfit Variable", Outfit, sans-serif';
+      const words = title.split(' ');
+      const [l1, l2] = words.length > 2 ? [words.slice(0, 2).join(' '), words.slice(2).join(' ')] : [title, ''];
+      sg.fillText(l1, 0, l2 ? -40 : 0);
+      if (l2) sg.fillText(l2, 0, 36);
+      sg.restore();
+    };
+    paint();
+    const spineTex = new CanvasTexture(sc); spineTex.colorSpace = SRGBColorSpace; spineTex.anisotropy = maxAniso;
+    document.fonts?.ready.then(() => { paint(); spineTex.needsUpdate = true; dirty = true; });
+    spineTex.wrapS = spineTex.wrapT = ClampToEdgeWrapping;
+    const coverMat = new MeshPhysicalMaterial({ color: bg, roughness: 0.55, clearcoat: 0.2 });
+    const pages = new MeshStandardMaterial({ color: '#f1ece0', roughness: 0.9 });
+    const book = new Group();
+    const w = 0.045, h = 0.26, d = 0.19;
+    rbox(w, h, d, 0.004, coverMat, 0, h / 2, 0, book);
+    rbox(w - 0.008, h - 0.01, d - 0.004, 0.002, pages, 0, h / 2, -0.004, book);
+    const spine = new Mesh(new PlaneGeometry(w, h), new MeshStandardMaterial({ map: spineTex, roughness: 0.5 }));
+    spine.position.set(0, h / 2, d / 2 + 0.0008);
+    book.add(spine);
+    book.position.set(bookBase.x + i * 0.05, bookBase.y, bookBase.z);
+    book.userData.z = bookBase.z;
+    scene.add(book);
+    books.push(book);
+    frames[`book${i}`] = { mesh: spine, w, h };
+  });
+
   // Teclado, ratón, taza, libreta y lámpara.
   rbox(0.44, 0.018, 0.14, 0.006, powderWhite, D.x - 0.02, D.top + 0.009, D.z + 0.12, desk);
   for (let r = 0; r < 4; r++) for (let c = 0; c < 14; c++) rbox(0.024, 0.006, 0.024, 0.003, laminate, D.x - 0.2 + c * 0.029, D.top + 0.02, D.z + 0.075 + r * 0.03, desk);
-  rbox(0.06, 0.022, 0.1, 0.02, powderWhite, D.x + 0.3, D.top + 0.011, D.z + 0.13, desk);
   const mugMat = new MeshPhysicalMaterial({ color: '#19c6d0', roughness: 0.3, clearcoat: 0.6 });
   const mug = cyl(0.04, 0.095, mugMat, 32);
-  mug.position.set(D.x - 0.42, D.top + 0.048, D.z - 0.12); desk.add(mug);
+  mug.position.set(D.x + 0.22, D.top + 0.048, D.z - 0.22); desk.add(mug);
   const handle = shadowy(new Mesh(new TorusGeometry(0.025, 0.007, 10, 20), mugMat));
-  handle.position.set(D.x - 0.375, D.top + 0.05, D.z - 0.12); desk.add(handle);
-  rbox(0.21, 0.012, 0.29, 0.004, powderNavy, D.x - 0.55, D.top + 0.006, D.z + 0.12, desk).rotation.y = 0.15;
+  handle.position.set(D.x + 0.265, D.top + 0.05, D.z - 0.22); desk.add(handle);
   scene.add(desk);
   // ---------- Más oficina: vistas, estantería, pizarra, lámparas y segunda mesa ----------
   // Vista exterior del ventanal: cielo claro y árboles desenfocados.
@@ -294,12 +451,7 @@ export function createCell(canvas: HTMLCanvasElement, base: string, onReady: () 
   (glass.material as MeshStandardMaterial).needsUpdate = true;
 
   // Alfombra bajo el escritorio.
-  const rugTex = canvasTex(256, (g, s) => {
-    g.fillStyle = '#d9d6cf'; g.fillRect(0, 0, s, s);
-    for (let i = 0; i < 6000; i++) { const v = 190 + rand() * 50; g.fillStyle = `rgba(${v},${v - 4},${v - 10},.5)`; g.fillRect(rand() * s, rand() * s, 2, 2); }
-  }, true);
-  rugTex.repeat.set(6, 5);
-  const rug = rbox(2.6, 0.012, 2.0, 0.005, new MeshStandardMaterial({ map: rugTex, roughness: 0.95 }), D.x + 0.1, FLOOR + 0.006, D.z + 0.3, scene);
+  const rug = rbox(2.6, 0.012, 2.0, 0.005, new MeshStandardMaterial({ roughness: 1, ...acg('Carpet016', 3) }), D.x + 0.1, FLOOR + 0.006, D.z + 0.3, scene);
   rug.castShadow = false;
 
 
@@ -424,63 +576,95 @@ export function createCell(canvas: HTMLCanvasElement, base: string, onReady: () 
     return g;
   }
 
-  // Caja de proyectos: un objeto por proyecto dentro.
+  // Caja final: su contenido depende del servicio que se elija en el monitor.
+  // Cada objeto representa una de las tres piezas del servicio (las etiquetas del servicio).
   const projectBox = crate();
   const inner = -B.h / 2 + 0.022;
-  // 1. Claqueta: el editor de vídeo.
-  const clap = new Group();
-  const stripes = canvasTex(256, (g, s) => {
-    g.fillStyle = '#16181d'; g.fillRect(0, 0, s, s);
-    g.fillStyle = '#f4f2ee';
-    for (let i = -2; i < 8; i++) { g.beginPath(); g.moveTo(i * 48, 0); g.lineTo(i * 48 + 24, 0); g.lineTo(i * 48 + 64, s); g.lineTo(i * 48 + 40, s); g.fill(); }
-  }, true);
-  stripes.wrapS = stripes.wrapT = ClampToEdgeWrapping;
-  rbox(0.26, 0.018, 0.2, 0.005, blackPlastic, 0, 0.009, 0, clap);
-  const slateTex = canvasTex(512, (g, s) => {
-    g.fillStyle = '#1d2027'; g.fillRect(0, 0, s, s);
-    g.strokeStyle = '#f4f2ee'; g.lineWidth = 6;
-    g.strokeRect(20, 20, s - 40, s - 40);
-    g.beginPath(); g.moveTo(20, s * 0.45); g.lineTo(s - 20, s * 0.45); g.moveTo(s / 2, s * 0.45); g.lineTo(s / 2, s - 20); g.stroke();
-    g.fillStyle = '#f4f2ee'; g.font = '600 46px "Inter Variable", Inter, sans-serif';
-    g.fillText('EDITOR', 44, 110); g.fillText('DE VÍDEO', 44, 170);
-    g.font = '500 34px "Inter Variable", Inter, sans-serif';
-    g.fillText('ESCENA', 44, s * 0.45 + 60); g.fillText('TOMA', s / 2 + 24, s * 0.45 + 60);
-    g.font = '600 80px "Outfit Variable", Outfit, sans-serif';
-    g.fillText('01', 70, s - 60); g.fillText('03', s / 2 + 50, s - 60);
-  }, true);
-  slateTex.wrapS = slateTex.wrapT = ClampToEdgeWrapping;
-  const slate = new Mesh(new PlaneGeometry(0.24, 0.16), new MeshStandardMaterial({ map: slateTex, roughness: 0.6 }));
-  slate.rotation.set(-Math.PI / 2, 0, Math.PI); slate.position.set(0, 0.0185, 0.015); clap.add(slate);
-  rbox(0.26, 0.016, 0.045, 0.004, new MeshStandardMaterial({ map: stripes, roughness: 0.5 }), 0, 0.034, -0.078, clap).rotation.x = -0.35;
-  clap.position.set(-0.27, inner, 0.02);
-  clap.rotation.y = 0.12;
-  // 2. Móvil con un vídeo del canal.
-  const phone = new Group();
-  rbox(0.085, 0.009, 0.175, 0.012, blackPlastic, 0, 0.0045, 0, phone);
-  const phoneTex = new TextureLoader().load(`${base}/media/videos/cinematica.webp`, () => { dirty = true; });
-  phoneTex.colorSpace = SRGBColorSpace;
-  const phoneMat = new MeshStandardMaterial({ color: '#000000', emissive: new Color('#ffffff'), emissiveMap: phoneTex, emissiveIntensity: 0.95, roughness: 0.2 });
-  const phoneScreen = new Mesh(new PlaneGeometry(0.076, 0.162), phoneMat);
-  phoneScreen.rotation.x = -Math.PI / 2; phoneScreen.position.y = 0.0095; phone.add(phoneScreen);
-  phone.position.set(0.02, inner, 0.0);
-  phone.rotation.y = -0.25;
-  // 3. Bombilla: la próxima idea.
-  const bulb = new Group();
-  const glassBulb = shadowy(new Mesh(new SphereGeometry(0.055, 32, 20), new MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.05, transmission: 0.5, thickness: 0.02, emissive: new Color('#bff7fb'), emissiveIntensity: 0.4 })));
-  glassBulb.scale.set(1, 1.15, 1);
-  const neck = cyl(0.03, 0.045, chrome, 24);
-  neck.position.y = -0.07;
-  bulb.add(glassBulb, neck);
-  bulb.rotation.z = Math.PI / 2.2;
-  bulb.position.set(0.28, inner + 0.055, 0.03);
-  projectBox.add(clap, phone, bulb);
-  const items: Object3D[] = [clap, phone, bulb];
-  // Al final los tres objetos suben hacia la cámara y crecen hasta ocupar la vista.
-  const present = [
-    { obj: clap, pos: new Vector3(0.27, inner + 0.22, 0.0), rotY: 0, scale: 1.3 },
-    { obj: phone, pos: new Vector3(0.0, inner + 0.24, 0.0), rotY: 0, scale: 1.55 },
-    { obj: bulb, pos: new Vector3(-0.28, inner + 0.26, 0.0), rotY: 0, scale: 1.8 },
-  ].map(p => ({ ...p, from: p.obj.position.clone(), fromRotY: p.obj.rotation.y }));
+  const deviceScreen = (w: number, h: number, kind: string) => {
+    const sc = canvasScreen(Math.round(w * 4000), Math.round(h * 4000));
+    drawDevice(sc.g, kind, 0, base, () => { sc.t.needsUpdate = true; dirty = true; });
+    return new Mesh(new PlaneGeometry(w, h), glassMat(sc.t, 0.95));
+  };
+  const flatDevice = (w: number, d: number, kind: string, frame = blackPlastic) => {
+    const g = new Group();
+    rbox(w, 0.009, d, Math.min(w, d) * 0.12, frame, 0, 0.0045, 0, g);
+    const sc = deviceScreen(w - 0.008, d - 0.008, kind);
+    sc.rotation.set(-Math.PI / 2, 0, Math.PI); sc.position.y = 0.0093;
+    g.add(sc);
+    return g;
+  };
+  function gear(r: number, teeth: number, mat: MeshStandardMaterial) {
+    const sh = new Shape();
+    for (let i = 0; i < teeth * 2; i++) {
+      const a0 = (i / (teeth * 2)) * Math.PI * 2, a1 = ((i + 1) / (teeth * 2)) * Math.PI * 2;
+      const rr = i % 2 ? r * 0.82 : r;
+      if (i === 0) sh.moveTo(Math.cos(a0) * rr, Math.sin(a0) * rr); else sh.lineTo(Math.cos(a0) * rr, Math.sin(a0) * rr);
+      sh.lineTo(Math.cos(a1) * rr, Math.sin(a1) * rr);
+    }
+    const hole = new Shape(); hole.absarc(0, 0, r * 0.3, 0, Math.PI * 2, true); sh.holes.push(hole);
+    const geo = new ExtrudeGeometry(sh, { depth: 0.022, bevelEnabled: true, bevelSize: 0.003, bevelThickness: 0.003, bevelSegments: 2, curveSegments: 6 });
+    const m = shadowy(new Mesh(geo, mat)); m.rotation.x = -Math.PI / 2;
+    return m;
+  }
+  const accentMat = new MeshPhysicalMaterial({ color: '#19c6d0', roughness: 0.35, clearcoat: 0.5 });
+  const whiteMat = new MeshPhysicalMaterial({ color: '#f4f2ee', roughness: 0.45, clearcoat: 0.3 });
+  const sets: Object3D[][] = [];
+  // Apps y automatización: apps internas (móvil con la app), integraciones (engranajes), paneles (tableta).
+  {
+    const a = flatDevice(0.075, 0.155, 'app-phone'); a.rotation.y = 0.1;
+    const b = new Group(); const g1 = gear(0.07, 12, aluminium); const g2 = gear(0.045, 9, accentMat); g2.position.set(0.085, 0.004, 0.05); b.add(g1, g2);
+    const c = flatDevice(0.24, 0.17, 'app-panel', aluminium); c.rotation.y = -0.05;
+    sets.push([a, b, c]);
+  }
+  // Claude para empresas: diagnóstico (lupa), piloto (bocadillo de chat), formación (libreta).
+  {
+    const a = new Group();
+    const ring = shadowy(new Mesh(new TorusGeometry(0.055, 0.009, 16, 48), blackPlastic)); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.01;
+    const lens = new Mesh(new CylinderGeometry(0.052, 0.052, 0.004, 40), new MeshPhysicalMaterial({ color: '#dff6f8', transmission: 0.7, roughness: 0.05, thickness: 0.01 })); lens.position.y = 0.01;
+    const handle = rbox(0.11, 0.016, 0.022, 0.008, blackPlastic, 0.11, 0.01, 0.0, a); handle.rotation.y = 0;
+    a.add(ring, lens); a.rotation.y = 0.6;
+    const b = new Group();
+    rbox(0.2, 0.03, 0.13, 0.04, accentMat, 0, 0.015, 0, b);
+    const tail = shadowy(new Mesh(new ConeGeometry(0.025, 0.05, 3), accentMat)); tail.rotation.set(-Math.PI / 2, 0, Math.PI / 5); tail.position.set(-0.06, 0.015, 0.075); b.add(tail);
+    [-0.05, 0, 0.05].forEach(x => { const d = cyl(0.012, 0.004, whiteMat, 20); d.position.set(x, 0.032, 0); b.add(d); });
+    const c = new Group();
+    rbox(0.15, 0.016, 0.2, 0.006, new MeshPhysicalMaterial({ color: '#0a1638', roughness: 0.6 }), 0, 0.008, 0, c);
+    const pagesTex = canvasTex(512, (g, s) => {
+      g.fillStyle = '#f7f4ee'; g.fillRect(0, 0, s, s);
+      g.fillStyle = '#0a1638'; g.font = '650 44px "Outfit Variable", Outfit, sans-serif'; g.fillText('Formación', 40, 80);
+      for (let i = 0; i < 6; i++) { g.strokeStyle = '#08959f'; g.lineWidth = 6; g.strokeRect(44, 130 + i * 60, 28, 28); g.fillStyle = '#5a6886'; g.fillRect(96, 140 + i * 60, 260 + (i * 37) % 120, 10); }
+    }, true);
+    const page = new Mesh(new PlaneGeometry(0.135, 0.185), new MeshStandardMaterial({ map: pagesTex, roughness: 0.8 }));
+    page.rotation.set(-Math.PI / 2, 0, Math.PI); page.position.y = 0.0165; c.add(page);
+    sets.push([a, b, c]);
+  }
+  // Marketing digital: contenidos (claqueta), vídeo corto (móvil con un vídeo del canal), medición (gráfica de barras).
+  {
+    const a = new Group();
+    const stripes = canvasTex(256, (g, s) => {
+      g.fillStyle = '#16181d'; g.fillRect(0, 0, s, s); g.fillStyle = '#f4f2ee';
+      for (let i = -2; i < 8; i++) { g.beginPath(); g.moveTo(i * 48, 0); g.lineTo(i * 48 + 24, 0); g.lineTo(i * 48 + 64, s); g.lineTo(i * 48 + 40, s); g.fill(); }
+    }, true);
+    rbox(0.24, 0.018, 0.17, 0.005, blackPlastic, 0, 0.009, 0, a);
+    rbox(0.24, 0.016, 0.042, 0.004, new MeshStandardMaterial({ map: stripes, roughness: 0.5 }), 0, 0.034, -0.065, a).rotation.x = -0.35;
+    const b = flatDevice(0.075, 0.155, 'video-phone');
+    const c = new Group();
+    rbox(0.2, 0.012, 0.13, 0.006, whiteMat, 0, 0.006, 0, c);
+    [0.04, 0.07, 0.11].forEach((h, i) => rbox(0.04, h, 0.04, 0.005, i === 2 ? accentMat : new MeshPhysicalMaterial({ color: '#0a1638', roughness: 0.5 }), -0.06 + i * 0.06, 0.012 + h / 2, 0, c));
+    sets.push([a, b, c]);
+  }
+  const slots = [new Vector3(-0.29, inner, 0.02), new Vector3(0.0, inner, 0.0), new Vector3(0.29, inner, 0.02)];
+  const lifted = [new Vector3(-0.28, inner + 0.25, 0), new Vector3(0, inner + 0.27, 0), new Vector3(0.28, inner + 0.25, 0)];
+  sets.forEach(set => set.forEach((o, i) => { o.position.copy(slots[i]); o.visible = false; projectBox.add(o); }));
+  let choice = 0;
+  function setChoice(i: number, picked = true) {
+    choice = i;
+    setQuestionChoice(picked ? i : -1);
+    if (currentScreen === 'pregunta') { currentScreen = ''; setScreen('pregunta'); }
+    sets.forEach((set, k) => set.forEach(o => { o.visible = k === i; }));
+    dirty = true;
+  }
+  setChoice(0, false);
   scene.add(projectBox);
 
   [-0.15, -1.55].forEach(z => { const c = crate(); c.position.set(cv.x, cv.top + B.h / 2, z); scene.add(c); });
@@ -495,13 +679,14 @@ export function createCell(canvas: HTMLCanvasElement, base: string, onReady: () 
   const tb = LAYOUT.table;
   const table = new Group();
   rbox(tb.w, 0.04, tb.d, 0.008, laminate, tb.x, tb.top - 0.02, tb.z, table);
-  rbox(tb.w - 0.04, 0.05, tb.d - 0.04, 0.004, powderNavy, tb.x, tb.top - 0.065, tb.z, table);
+  const paintedWhite = new MeshPhysicalMaterial({ color: '#ffffff', roughness: 1, metalness: 1, ...acg('Metal016', 1, true) });
+  rbox(tb.w - 0.04, 0.05, tb.d - 0.04, 0.004, paintedWhite, tb.x, tb.top - 0.065, tb.z, table);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
     const x = tb.x + sx * (tb.w / 2 - 0.06), z = tb.z + sz * (tb.d / 2 - 0.06);
-    rbox(0.05, tb.top - FLOOR - 0.15, 0.05, 0.004, powderNavy, x, (tb.top + FLOOR - 0.03) / 2, z, table);
+    rbox(0.05, tb.top - FLOOR - 0.15, 0.05, 0.004, paintedWhite, x, (tb.top + FLOOR - 0.03) / 2, z, table);
     foot(table, x, z, FLOOR + 0.06);
   }
-  rbox(tb.w - 0.1, 0.03, tb.d - 0.1, 0.004, powderNavy, tb.x, FLOOR + 0.2, tb.z, table);
+  rbox(tb.w - 0.1, 0.03, tb.d - 0.1, 0.004, paintedWhite, tb.x, FLOOR + 0.2, tb.z, table);
   scene.add(table);
 
   // ---------- Brazo ----------
@@ -539,9 +724,9 @@ export function createCell(canvas: HTMLCanvasElement, base: string, onReady: () 
 
   // ---------- Estado ----------
   let joints: Joints = solve({ yaw: 0, reach: 1.75, height: 1.95 });
-  let dirty = true;
   const tmp = new Vector3();
   const yawPick = rad(targetFor(BOX_ON_CONVEYOR).yaw);
+  let ipadState = 'off';
 
   function apply(s: CellState) {
     joints = solve(s.arm);
@@ -563,11 +748,16 @@ export function createCell(canvas: HTMLCanvasElement, base: string, onReady: () 
       projectBox.rotation.y = 0;
     }
     const k = MathUtils.smoothstep(s.open, 1, 2);
-    present.forEach(p => {
-      p.obj.position.lerpVectors(p.from, p.pos, k);
-      p.obj.rotation.y = MathUtils.lerp(p.fromRotY, p.rotY, k);
-      p.obj.scale.setScalar(MathUtils.lerp(1, p.scale, k));
+    sets[choice].forEach((o, i) => {
+      o.position.lerpVectors(slots[i], lifted[i], k);
+      o.scale.setScalar(MathUtils.lerp(1, 1.55, k));
     });
+    // Dispositivos: iPad que se enciende, libro que sale de la estantería, vídeo y paso del portátil.
+    ipadMat.emissiveIntensity = s.ipad ?? 0;
+    if ((s.ipad ?? 0) > 0.02 && ipadState !== 'on') { ipadState = 'on'; drawDevice(ipadScr.g, 'ipad-on', 0, base, () => { ipadScr.t.needsUpdate = true; dirty = true; }); ipadScr.t.needsUpdate = true; }
+    books.forEach((bk, i) => { const out = Math.max(0, 1 - Math.abs((s.book ?? -9) - i)); bk.position.z = bk.userData.z + 0.09 * out; });
+    setVideo(s.video ?? 'cinematica', !!s.playing);
+    setStep(s.step ?? 0);
     setScreen(s.screen);
     camera.position.copy(s.cam);
     camera.up.copy(s.up ?? UP);
@@ -598,8 +788,9 @@ export function createCell(canvas: HTMLCanvasElement, base: string, onReady: () 
 
   /** Posición en pantalla de cada objeto de la caja, para colocar su etiqueta. */
   function itemScreenPoints() {
+    camera.updateMatrixWorld();
     const down = camera.up.clone().multiplyScalar(-1);
-    return items.map(it => {
+    return sets[choice].map(it => {
       const v = new Vector3();
       it.getWorldPosition(v);
       v.addScaledVector(down, 0.11 * it.scale.x);
@@ -608,5 +799,27 @@ export function createCell(canvas: HTMLCanvasElement, base: string, onReady: () 
     });
   }
 
-  return { apply, render, resize, itemScreenPoints, get joints() { return joints; } };
+  /** Rectángulo en pantalla (px) de una pantalla o lomo, para encajar encima su contenido HTML. */
+  function screenRect(name: string) {
+    camera.updateMatrixWorld();
+    const f = frames[name];
+    const pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => {
+      const v = new Vector3(sx * f.w / 2, sy * f.h / 2, 0);
+      f.mesh.localToWorld(v);
+      v.project(camera);
+      return { x: (v.x + 1) / 2 * canvas.clientWidth, y: (1 - v.y) / 2 * canvas.clientHeight };
+    });
+    const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
+    return { left: Math.min(...xs), top: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) };
+  }
+  /** Marco de una pantalla en el mundo: centro, normal hacia fuera y vertical. */
+  function frame(name: string) {
+    const f = frames[name];
+    f.mesh.updateWorldMatrix(true, false);
+    const center = new Vector3().setFromMatrixPosition(f.mesh.matrixWorld);
+    const q = f.mesh.getWorldQuaternion(new Quaternion());
+    return { center, normal: new Vector3(0, 0, 1).applyQuaternion(q), up: new Vector3(0, 1, 0).applyQuaternion(q), w: f.w, h: f.h };
+  }
+
+  return { apply, render, resize, itemScreenPoints, screenRect, frame, setChoice, get joints() { return joints; } };
 }
