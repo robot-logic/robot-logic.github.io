@@ -1,168 +1,171 @@
 ---
 import SiteLayout from '../layouts/SiteLayout.astro';
-import ArmLab from '../components/ArmLab.astro';
 import '../styles/home.css';
 import { contactUrl, featuredProject as project, projectUrl, serviceUrl, services, steps, videos } from '../content/site';
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
-const img = (name: string, widths: number[]) => ({
-  src: `${base}/media/render/${name}-${widths[widths.length - 1]}.webp`,
-  srcset: widths.map(w => `${base}/media/render/${name}-${w}.webp ${w}w`).join(', '),
-});
-
-// Qué incluye cada servicio, como lista corta de nombres (sale de los datos de cada servicio).
-const shortDeliverables: Record<string, string[]> = {
-  'apps-y-automatizacion': ['Mapa del proceso', 'Primera versión con un caso real', 'Criterios para medir'],
-  'claude-para-empresas': ['Elección de la tarea piloto', 'Configuración del flujo', 'Documentación'],
-  'marketing-digital': ['Revisión de canales', 'Plan de contenidos', 'Consultas por canal'],
-};
-
-const panels = [
-  { name: 'brazo-munyeca', w: [700, 1200], h: 1600, ow: 1200, grow: 5, alt: 'Muñeca del brazo robótico con la pinza: ejes 5 y 6 y el bastidor de agarre.' },
-  { name: 'brazo-hombro', w: [700, 1400], h: 1400, ow: 1400, grow: 2, alt: 'Motores y compensador del hombro del brazo, en negro sobre la carcasa blanca.' },
-  { name: 'brazo-placa', w: [800, 1600], h: 1000, ow: 1600, grow: 3, alt: 'Brazo superior con la placa de Robot.logic en azul noche.' },
-  { name: 'brazo-peana', w: [800, 1600], h: 1000, ow: 1600, grow: 2, alt: 'Peana azul noche con el logotipo de Robot.logic y el anillo cian bajo la base giratoria.' },
-];
-
-const stepImages = [
-  { name: 'brazo-plegado', w: [600, 1200], width: 1200, height: 1600, alt: 'El brazo recogido sobre su peana, visto de lado.' },
-  { name: 'brazo-planta', w: [700, 1400], width: 1400, height: 1400, alt: 'El brazo visto desde arriba, como en un plano de planta.' },
-  { name: 'brazo-recogida', w: [1000, 1600], width: 1600, height: 1000, alt: 'El brazo bajando la pinza para coger una pieza.' },
-  { name: 'brazo-espalda', w: [700, 1400], width: 1400, height: 1400, alt: 'El brazo girado hacia un lado, visto desde arriba en tres cuartos.' },
-];
-const runIns = ['Primero', 'Después', 'En la primera versión', 'Al final'];
-
-const wall = [
-  ...videos.map(v => ({ kind: 'video' as const, slug: v.slug, title: v.title, meta: v.views || v.topic })),
+const top = videos.find(v => v.slug === 'cinematica');
+const serviceStops = ['apps', 'claude', 'marketing'];
+const serviceScenes = [
+  'Como en la cinta: lo que llega se recoge y se coloca solo, sin que nadie lo copie a mano.',
+  'Como la lógica que decide cada movimiento de este brazo: ahí entra Claude, con un flujo y una revisión claros.',
+  'Como este plano: contamos lo que hacéis igual que contamos cómo se mueve un brazo robot.',
 ];
 ---
 <SiteLayout home>
-  <section class="hero" aria-labelledby="hero-title">
-    <picture class="hero-picture">
-      <source media="(max-width: 700px)" type="image/webp" srcset={img('brazo-portada-movil', [700, 1080]).srcset} sizes="100vw" />
-      <source type="image/webp" srcset={img('brazo-portada', [1440, 2880]).srcset} sizes="100vw" />
-      <img src={img('brazo-portada', [1440, 2880]).src} width="2880" height="1120" fetchpriority="high" decoding="async" alt="Brazo robótico industrial blanco con la placa de Robot.logic, sobre una peana azul noche con el logotipo y un anillo de luz cian." />
-    </picture>
-    <div class="hero-band wrap-wide">
-      <div class="hero-row">
-        <p class="hero-lead">Estudio de software e ingeniería para pymes: apps a medida, automatización y Claude en vuestro día a día.</p>
-        <a class="button button-primary hero-action" href="/contacto/">Cuéntanos tu proyecto</a>
+  <div class="stage" aria-hidden="true">
+    <canvas class="stage-canvas"></canvas>
+  </div>
+
+  <div class="story">
+    <section class="beat beat-hero" data-stop="portada" aria-labelledby="hero-title">
+      <div class="hero-copy wrap-wide">
+        <h1 id="hero-title" class="monument">Robot.logic</h1>
+        <div class="hero-row">
+          <p class="hero-lead">Estudio de software e ingeniería para pymes: apps a medida, automatización y Claude en vuestro día a día.</p>
+          <a class="button button-primary" href="/contacto/">Cuéntanos tu proyecto</a>
+        </div>
       </div>
-      <h1 id="hero-title" class="monument">Robot.logic</h1>
-    </div>
-  </section>
+    </section>
 
-  <ArmLab />
+    <section class="beat" data-stop="estudio" aria-labelledby="estudio-title">
+      <div class="card card-right">
+        <h2 id="estudio-title">Software e ingeniería, con la misma lógica</h2>
+        <p>Somos dos hermanos: uno desarrolla software y el otro es ingeniero industrial superior. Miramos vuestro proceso como miramos esta célula: piezas, entradas, salidas y lo que falla en medio.</p>
+      </div>
+    </section>
 
-  <section class="showcase" aria-labelledby="showcase-title">
-    <h2 id="showcase-title" class="showcase-title wrap-wide" data-reveal>Pieza a pieza</h2>
-    <div class="band">
-      {panels.map((p, i) => (
-        <figure class="band-panel" style={`--grow: ${p.grow}; --delay: ${i * 70}ms`} data-reveal>
-          <img src={`${base}/media/render/${p.name}-${p.w[1]}.webp`} srcset={p.w.map(w => `${base}/media/render/${p.name}-${w}.webp ${w}w`).join(', ')} sizes="(max-width: 700px) 50vw, 35vw" width={p.ow} height={p.h} loading="lazy" decoding="async" alt={p.alt} />
-          {i === 0 && <figcaption class="band-title">Un brazo de seis ejes, de verdad</figcaption>}
-        </figure>
-      ))}
-    </div>
-    <p class="band-caption wrap-wide" data-reveal>Modelo CAD de un brazo industrial, articulado eje por eje y renderizado con nuestra identidad. Así trabajamos también vuestro proceso: entender cada pieza antes de tocarla.</p>
-  </section>
+    <section class="ik" aria-labelledby="ik-title">
+      <div class="beat" data-stop="pregunta">
+        <div class="card card-left">
+          <h2 id="ik-title">¿Cómo sabe un brazo robot cómo moverse?</h2>
+          <p>Es la pregunta de nuestro vídeo más visto{top?.views ? `, con ${top.views.replace('+', 'más de ').replace(' visualizaciones', '')} visualizaciones` : ''}. Sigue bajando: te lo contamos eje a eje.</p>
+        </div>
+      </div>
+      <div class="beat" data-stop="eje1">
+        <div class="card card-left">
+          <h3>Eje 1: la base gira</h3>
+          <p>Primero se orienta hacia el objetivo. Basta un ángulo, que sale de la posición del punto visto desde arriba.</p>
+        </div>
+      </div>
+      <div class="beat" data-stop="eje23">
+        <div class="card card-right">
+          <h3>Ejes 2 y 3: hombro y codo</h3>
+          <p>Ya orientado, el problema es un triángulo: dos tramos de longitud fija y la distancia hasta el objetivo. La ley de los cosenos da los dos ángulos.</p>
+        </div>
+      </div>
+      <div class="beat" data-stop="eje5">
+        <div class="card card-left">
+          <h3>Eje 5: la muñeca</h3>
+          <p>Compensa la suma de los anteriores para que el útil llegue siempre en vertical. Eso es la cinemática inversa: del punto a los ángulos.</p>
+        </div>
+      </div>
+    </section>
 
-  <section class="services wrap-wide" id="servicios" aria-labelledby="services-title">
-    <h2 id="services-title" class="section-title" data-reveal>Qué hacemos</h2>
-    <div class="index" data-index>
+    <section class="services" id="servicios" aria-labelledby="services-title">
+      <div class="beat beat-short" data-stop="servicios">
+        <div class="card card-right">
+          <h2 id="services-title">Qué hacemos</h2>
+          <p>Tres formas de quitaros trabajo de encima. Cada una, en una parte de la célula.</p>
+        </div>
+      </div>
       {services.map((service, i) => (
-        <div class="index-col" data-reveal style={`--delay: ${i * 80}ms`}>
-          <a class="index-group" href={serviceUrl(service.slug)} data-note={service.summary}>{service.title}</a>
-          <ul>
-            {[...service.tags, ...(shortDeliverables[service.slug] || [])].map(item => (
-              <li><a href={serviceUrl(service.slug)} data-note={service.headline}>{item}</a></li>
-            ))}
-          </ul>
-          <p class="index-sum">{service.summary}</p>
+        <div class="beat" data-stop={serviceStops[i]}>
+          <div class:list={['card', ['card-right', 'card-left', 'card-left'][i]]}>
+            <h3>{service.title}</h3>
+            <p>{service.summary}</p>
+            <p class="card-scene">{serviceScenes[i]}</p>
+            <a class="card-link" href={serviceUrl(service.slug)}>Ver el servicio</a>
+          </div>
         </div>
       ))}
-      <p class="index-note" aria-hidden="true" data-note-out>{services[0].summary}</p>
-    </div>
-  </section>
+    </section>
 
-  <section class="work" id="trabajo" aria-labelledby="work-title">
-    <div class="work-head wrap-wide">
-      <h2 id="work-title" class="work-title" data-reveal>Trabajo</h2>
-      <a class="work-link" href="/proyectos/">Ver proyectos</a>
-    </div>
-    <div class="wall wrap-wide">
-      <figure class="wall-tile wall-tile-wide" data-reveal>
-        <a href={projectUrl(project.slug)} class="wall-media">
-          <img src={`${base}/media/editor-demo.webp`} width="1600" height="1000" loading="lazy" decoding="async" alt="Interfaz ilustrativa del editor de vídeo a medida, con la línea de tiempo y el visor." />
-        </a>
-        <figcaption><span>{project.title}</span><span>{project.status}</span></figcaption>
-      </figure>
-      {wall.map((tile, i) => (
-        <figure class="wall-tile wall-tile-video" data-reveal style={`--delay: ${(i + 1) * 70}ms`}>
-          <div class="wall-media">
-            <video muted loop playsinline preload="none" poster={`${base}/media/videos/${tile.slug}.webp`} aria-label={`Fragmento del vídeo «${tile.title}»`}>
-              <source src={`${base}/media/videos/${tile.slug}.mp4`} type="video/mp4" />
-            </video>
-          </div>
-          <figcaption><span>{tile.title}</span><span>{tile.meta}</span></figcaption>
-        </figure>
-      ))}
-    </div>
-  </section>
+    <section class="projects" id="proyectos" aria-labelledby="projects-title">
+      <div class="beat" data-stop="proyectos">
+        <div class="card card-left">
+          <h2 id="projects-title">Proyectos</h2>
+          <p>Cada encargo es una caja: entra un problema y sale una herramienta. Abramos la nuestra.</p>
+        </div>
+      </div>
+      <div class="beat beat-short" data-stop="coger" aria-hidden="true"></div>
+      <div class="beat beat-short" data-stop="subir" aria-hidden="true"></div>
+      <div class="beat beat-short" data-stop="llevar" aria-hidden="true"></div>
+      <div class="beat beat-short" data-stop="dejar" aria-hidden="true"></div>
+      <div class="beat beat-short" data-stop="retirar" aria-hidden="true"></div>
+      <div class="beat beat-box" data-stop="dentro">
+        <div class="box-content" data-box-content>
+          <article class="box-card">
+            <img src={`${base}/media/editor-demo.webp`} width="1600" height="1000" loading="lazy" decoding="async" alt="Interfaz ilustrativa del editor de vídeo a medida." />
+            <h3><a href={projectUrl(project.slug)}>{project.title}</a></h3>
+            <p>{project.kind} · {project.status}</p>
+          </article>
+          <article class="box-card">
+            <div class="box-videos">
+              {videos.slice(0, 3).map(v => (
+                <video muted loop playsinline preload="none" poster={`${base}/media/videos/${v.slug}.webp`} aria-label={`Fragmento del vídeo «${v.title}»`}>
+                  <source src={`${base}/media/videos/${v.slug}.mp4`} type="video/mp4" />
+                </video>
+              ))}
+            </div>
+            <h3>Canal de divulgación</h3>
+            <p>Robótica y física en un minuto</p>
+          </article>
+          <article class="box-card box-card-next">
+            <h3><a href={contactUrl('Proyecto')}>¿El próximo es el vuestro?</a></h3>
+            <p>Contadnos qué tarea os quita más horas.</p>
+          </article>
+        </div>
+      </div>
+      <div class="beat beat-short" data-stop="dentro2" aria-hidden="true"></div>
+    </section>
 
-  <section class="how wrap-wide" id="proceso" aria-labelledby="how-title">
-    <h2 id="how-title" class="how-title section-title" data-reveal>Cómo trabajamos</h2>
-    <ol class="how-stages">
-      {steps.map((step, i) => (
-        <li class={`how-stage how-stage-${i + 1}`}>
-          <img src={`${base}/media/render/${stepImages[i].name}-${stepImages[i].w[1]}.webp`} srcset={stepImages[i].w.map(w => `${base}/media/render/${stepImages[i].name}-${w}.webp ${w}w`).join(', ')} sizes="(max-width: 700px) 90vw, 40vw" width={stepImages[i].width} height={stepImages[i].height} loading="lazy" decoding="async" alt={stepImages[i].alt} data-reveal />
-          <div class="how-text" data-reveal style="--delay: 90ms">
-            <h3>{step.title}</h3>
-            <p><strong>{runIns[i]}.</strong> {step.text}</p>
-          </div>
-        </li>
-      ))}
-    </ol>
-  </section>
+    <section class="beat beat-tall" id="proceso" data-stop="proceso" aria-labelledby="process-title">
+      <div class="card card-wide">
+        <h2 id="process-title">Cómo trabajamos</h2>
+        <ol class="steps-list">
+          {steps.map(step => (
+            <li><h3>{step.title}</h3><p>{step.text}</p></li>
+          ))}
+        </ol>
+      </div>
+    </section>
 
-  <section class="about wrap-wide" id="equipo" aria-labelledby="about-title">
-    <div class="about-facts" data-reveal>
-      <h2 id="about-title" class="section-title">Quiénes somos</h2>
-      <dl>
-        <div><dt>Perfiles</dt><dd>Software e ingeniería industrial</dd></div>
-        <div><dt>Canal</dt><dd>Más de 210.000 visualizaciones en un vídeo</dd></div>
-        <div><dt>Trato</dt><dd>Directo, de la primera llamada a la entrega</dd></div>
-      </dl>
-    </div>
-    <div class="about-text" data-reveal style="--delay: 90ms">
-      <p><img class="about-cap" src={`${base}/media/render/marca-peana-500.webp`} width="500" height="500" loading="lazy" decoding="async" alt="Logotipo de Robot.logic en la peana del brazo." /><strong>Somos dos hermanos.</strong> Uno desarrolla software: apps, integraciones y automatización con Claude. El otro es ingeniero industrial superior y mira cada problema como un sistema de entradas y salidas.</p>
-      <p>Empezamos explicando robots en vídeos de un minuto. Ahora aplicamos el mismo método a vuestro proceso, y habláis siempre con quien construye la herramienta. <a href="/estudio/">Conoce el estudio</a>.</p>
-    </div>
-  </section>
+    <section class="beat" id="equipo" data-stop="equipo" aria-labelledby="team-title">
+      <div class="card card-left">
+        <h2 id="team-title">Habláis con quien lo construye</h2>
+        <p>De la primera llamada a la entrega, trabajáis directamente con nosotros. <a href="/estudio/">Conoce el estudio</a>.</p>
+        <a class="button button-primary" href={contactUrl('Proyecto')}>Cuéntanos tu proyecto</a>
+      </div>
+    </section>
+  </div>
 
-  <a class="cta" href={contactUrl('Proyecto')}>
-    <span class="cta-note">Contadnos qué tarea os quita más horas y os proponemos una primera versión.</span>
-    <svg class="cta-arrow" viewBox="0 0 48 48" aria-hidden="true"><path d="M14 34 34 14M17 14h17v17" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="square" /></svg>
-    <span class="cta-word">Hablemos</span>
-  </a>
+  <aside class="joints" data-joints aria-hidden="true">
+    <div data-axis="eje1"><span>Eje 1</span><b data-j="a1">0,0°</b></div>
+    <div data-axis="eje23"><span>Eje 2</span><b data-j="a2">0,0°</b></div>
+    <div data-axis="eje23"><span>Eje 3</span><b data-j="a3">0,0°</b></div>
+    <div data-axis="eje5"><span>Eje 5</span><b data-j="a5">0,0°</b></div>
+  </aside>
 
   <script>
-    // Índice de servicios: al pasar por un nombre, su descripción aparece en la columna libre.
-    const out = document.querySelector<HTMLElement>('[data-note-out]');
-    document.querySelectorAll<HTMLElement>('[data-index] [data-note]').forEach(link => {
-      const show = () => { if (out) out.textContent = link.dataset.note || ''; };
-      link.addEventListener('pointerenter', show);
-      link.addEventListener('focus', show);
-    });
-
-    // Los vídeos se reproducen solo mientras se ven.
-    const clips = document.querySelectorAll<HTMLVideoElement>('.wall video');
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      const io = new IntersectionObserver(entries => entries.forEach(entry => {
-        const v = entry.target as HTMLVideoElement;
-        if (entry.isIntersecting) v.play().catch(() => {}); else v.pause();
-      }), { threshold: 0.3 });
-      clips.forEach(v => io.observe(v));
+    const canvas = document.querySelector<HTMLCanvasElement>('.stage-canvas');
+    const ok = (() => { try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } })();
+    if (canvas && ok) {
+      document.documentElement.classList.add('has-3d');
+      import('../scripts/story').then(({ startStory }) => startStory({
+        canvas,
+        modelUrl: `${import.meta.env.BASE_URL.replace(/\/$/, '')}/models/brazo-robot-logic.glb`,
+        onReady: () => document.documentElement.classList.add('is-3d-ready'),
+      }));
+      // Los vídeos de la caja solo se reproducen cuando se ven.
+      const clips = document.querySelectorAll<HTMLVideoElement>('.box-videos video');
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const io = new IntersectionObserver(es => es.forEach(e => {
+          const v = e.target as HTMLVideoElement;
+          if (e.isIntersecting) v.play().catch(() => {}); else v.pause();
+        }));
+        clips.forEach(v => io.observe(v));
+      }
     }
   </script>
 </SiteLayout>
