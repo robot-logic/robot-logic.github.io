@@ -83,3 +83,9 @@ Para usar un dominio propio:
 - Sustituir la demo del editor por material autorizado.
 - Configurar el servicio de formularios y comprobar que una consulta de prueba llega al correo compartido.
 - Revisar el recorrido en móvil y con teclado.
+
+### Modelos 3D de la portada
+
+- Brazo robótico: modelo CAD propio del equipo, convertido a glTF y recoloreado con la identidad de Robot.logic (`public/models/brazo-robot-logic.glb`).
+- Oficina: muebles, plantas y objetos de [Poly Haven](https://polyhaven.com) (licencia CC0), colocados en Blender y optimizados con glTF Transform (`public/models/oficina.glb`). Texturas de suelo y pared y HDRI también de Poly Haven (`public/textures/`).
+- Escritorio, monitor, cinta, mesa y cajas están modelados en código (`src/scripts/cell.ts`).

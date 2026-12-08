@@ -10,6 +10,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
@@ -83,6 +84,27 @@ export function createCell(canvas: HTMLCanvasElement, base: string, onReady: () 
   const pmrem = new PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environmentIntensity = 0.9;
+  // Luz ambiente real: HDRI de un estudio luminoso (Poly Haven, CC0).
+  new HDRLoader().load(`${base}/textures/oficina.hdr`, hdr => {
+    scene.environment = pmrem.fromEquirectangular(hdr).texture;
+    scene.environmentIntensity = 0.75;
+    hdr.dispose();
+    dirty = true;
+  });
+  const loader0 = new GLTFLoader();
+  loader0.setMeshoptDecoder(MeshoptDecoder);
+  const texLoader = new TextureLoader();
+  const pbr = (name: string, repeat: number) => {
+    const t = (m: string, color = false) => {
+      const tx = texLoader.load(`${base}/textures/${name}_${m}.webp`, () => { dirty = true; });
+      tx.wrapS = tx.wrapT = RepeatWrapping;
+      tx.repeat.set(repeat, repeat);
+      tx.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      if (color) tx.colorSpace = SRGBColorSpace;
+      return tx;
+    };
+    return { map: t('Diffuse', true), roughnessMap: t('Rough'), normalMap: t('nor_gl') };
+  };
 
   const camera = new PerspectiveCamera(34, 1, 0.02, 80);
   // Sombreado de contacto (oclusión ambiental) en pantallas grandes: da peso a los objetos.
@@ -138,25 +160,6 @@ export function createCell(canvas: HTMLCanvasElement, base: string, onReady: () 
     for (let i = 0; i < d.data.length; i += 4) { const v = 120 + rand() * 40; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; }
     g.putImageData(d, 0, 0);
   });
-  // Roble claro para el suelo: tablas con veta.
-  const oak = canvasTex(1024, (g, s) => {
-    const plank = s / 8;
-    for (let i = 0; i < 8; i++) {
-      const v = 200 + rand() * 16;
-      g.fillStyle = `rgb(${v}, ${Math.round(v * 0.87)}, ${Math.round(v * 0.72)})`;
-      g.fillRect(0, i * plank, s, plank);
-      for (let k = 0; k < 70; k++) {
-        const y = i * plank + rand() * plank;
-        g.strokeStyle = `rgba(120, 85, 50, ${0.03 + rand() * 0.06})`;
-        g.lineWidth = 0.6 + rand() * 1.4;
-        g.beginPath(); g.moveTo(0, y);
-        for (let x = 0; x <= s; x += 64) g.lineTo(x, y + Math.sin(x * 0.01 + k) * 2);
-        g.stroke();
-      }
-      g.fillStyle = 'rgba(90, 65, 40, .3)'; g.fillRect(0, i * plank, s, 1.5);
-      g.fillRect(rand() * s, i * plank, 1.5, plank);
-    }
-  }, true);
   const wood = canvasTex(512, (g, s) => {
     g.fillStyle = '#e6d6bf'; g.fillRect(0, 0, s, s);
     for (let k = 0; k < 120; k++) {
@@ -176,7 +179,7 @@ export function createCell(canvas: HTMLCanvasElement, base: string, onReady: () 
   const laminate = new MeshPhysicalMaterial({ color: '#e3e5e8', roughness: 0.55, roughnessMap: grain, clearcoat: 0.15, clearcoatRoughness: 0.5 });
   const crateMat = new MeshPhysicalMaterial({ color: '#173a8c', roughness: 0.42, roughnessMap: grain, clearcoat: 0.3, clearcoatRoughness: 0.35 });
   const crateDark = new MeshStandardMaterial({ color: '#07112e', roughness: 0.8 });
-  const wallMat = new MeshStandardMaterial({ color: '#f4f2ee', roughness: 0.92 });
+  const wallMat = new MeshStandardMaterial({ color: '#ffffff', roughness: 1, ...pbr('white_plaster_02', 4) });
   const blackPlastic = new MeshPhysicalMaterial({ color: '#16181d', roughness: 0.35, clearcoat: 0.4, clearcoatRoughness: 0.3 });
   const cyanLed = new MeshStandardMaterial({ color: '#19e3ee', emissive: new Color('#19e3ee'), emissiveIntensity: 1.6 });
 
@@ -196,8 +199,7 @@ export function createCell(canvas: HTMLCanvasElement, base: string, onReady: () 
   }
 
   // ---------- Sala ----------
-  oak.repeat.set(9, 9);
-  const floor = new Mesh(new PlaneGeometry(40, 40), new MeshPhysicalMaterial({ map: oak, roughness: 0.55, roughnessMap: grain, clearcoat: 0.3, clearcoatRoughness: 0.4 }));
+  const floor = new Mesh(new PlaneGeometry(40, 40), new MeshPhysicalMaterial({ roughness: 1, clearcoat: 0.2, clearcoatRoughness: 0.5, ...pbr('laminate_floor_02', 16) }));
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = FLOOR;
   floor.receiveShadow = true;
@@ -269,32 +271,7 @@ export function createCell(canvas: HTMLCanvasElement, base: string, onReady: () 
   const handle = shadowy(new Mesh(new TorusGeometry(0.025, 0.007, 10, 20), mugMat));
   handle.position.set(D.x - 0.375, D.top + 0.05, D.z - 0.12); desk.add(handle);
   rbox(0.21, 0.012, 0.29, 0.004, powderNavy, D.x - 0.55, D.top + 0.006, D.z + 0.12, desk).rotation.y = 0.15;
-  const lampBase = cyl(0.07, 0.015, darkAlu, 32); lampBase.position.set(D.x + 0.64, D.top + 0.008, D.z - 0.24); desk.add(lampBase);
-  rbox(0.018, 0.42, 0.018, 0.006, darkAlu, D.x + 0.64, D.top + 0.22, D.z - 0.22, desk).rotation.x = 0.25;
-  rbox(0.18, 0.03, 0.08, 0.012, darkAlu, D.x + 0.58, D.top + 0.43, D.z - 0.14, desk).rotation.y = 0.4;
-  const chair = new Group();
-  rbox(0.48, 0.07, 0.46, 0.03, blackPlastic, 0, 0.47, 0, chair);
-  rbox(0.46, 0.5, 0.05, 0.04, blackPlastic, 0, 0.8, 0.23, chair);
-  const post = cyl(0.025, 0.36, chrome, 16); post.position.y = 0.26; chair.add(post);
-  for (let i = 0; i < 5; i++) {
-    const leg = rbox(0.3, 0.025, 0.04, 0.01, blackPlastic, 0, 0.08, 0, chair);
-    leg.rotation.y = i * Math.PI * 2 / 5; leg.translateX(0.15);
-  }
-  chair.position.set(D.x + 1.05, FLOOR, D.z + 0.55);
-  chair.rotation.y = -0.9;
-  scene.add(desk, chair);
-  const pot = cyl(0.17, 0.4, new MeshPhysicalMaterial({ color: '#f4f2ee', roughness: 0.6 }), 32);
-  pot.position.set(D.x - 1.3, FLOOR + 0.2, D.z - 0.5); scene.add(pot);
-  const leafMat = new MeshStandardMaterial({ color: '#4e7a4e', roughness: 0.6 });
-  for (let i = 0; i < 14; i++) {
-    const leaf = shadowy(new Mesh(new SphereGeometry(0.13, 16, 10), leafMat));
-    leaf.scale.set(0.5, 1.4, 0.18);
-    const a = i * 2.4;
-    leaf.position.set(pot.position.x + Math.cos(a) * 0.12, FLOOR + 0.55 + (i % 5) * 0.1, pot.position.z + Math.sin(a) * 0.12);
-    leaf.rotation.set(Math.cos(a) * 0.6, a, Math.sin(a) * 0.6);
-    scene.add(leaf);
-  }
-
+  scene.add(desk);
   // ---------- Más oficina: vistas, estantería, pizarra, lámparas y segunda mesa ----------
   // Vista exterior del ventanal: cielo claro y árboles desenfocados.
   const view = canvasTex(1024, (g, s) => {
@@ -325,27 +302,6 @@ export function createCell(canvas: HTMLCanvasElement, base: string, onReady: () 
   const rug = rbox(2.6, 0.012, 2.0, 0.005, new MeshStandardMaterial({ map: rugTex, roughness: 0.95 }), D.x + 0.1, FLOOR + 0.006, D.z + 0.3, scene);
   rug.castShadow = false;
 
-  // Estantería con libros, archivadores y una planta pequeña.
-  const shelf = new Group();
-  const shelfX = -5.6, shelfZ = -3.85, shelfW = 1.8, shelfH = 2.0, shelfD = 0.36;
-  const oakMat = new MeshPhysicalMaterial({ map: wood, roughness: 0.55, clearcoat: 0.2 });
-  for (const sx of [-1, 1]) rbox(0.025, shelfH, shelfD, 0.004, oakMat, shelfX + sx * shelfW / 2, FLOOR + shelfH / 2, shelfZ, shelf);
-  for (let i = 0; i <= 4; i++) rbox(shelfW, 0.025, shelfD, 0.004, oakMat, shelfX, FLOOR + 0.05 + i * 0.48, shelfZ, shelf);
-  const bookColors = ['#0a1638', '#173a8c', '#e9e4dc', '#19c6d0', '#c9ced6', '#2d3d6b', '#f2efe9', '#8aa0c8'];
-  for (let i = 0; i < 4; i++) {
-    let x = shelfX - shelfW / 2 + 0.05;
-    const y0 = FLOOR + 0.0625 + i * 0.48;
-    while (x < shelfX + shelfW / 2 - 0.12) {
-      if (rand() < 0.12) { x += 0.12 + rand() * 0.2; continue; }
-      const w = 0.025 + rand() * 0.03, h = 0.24 + rand() * 0.12;
-      const b = rbox(w, h, 0.22 + rand() * 0.05, 0.003, new MeshStandardMaterial({ color: bookColors[Math.floor(rand() * bookColors.length)], roughness: 0.7 }), x + w / 2, y0 + h / 2, shelfZ + 0.02, shelf);
-      if (rand() < 0.08) { b.rotation.z = 0.25; }
-      x += w + 0.004;
-    }
-  }
-  const smallPot = cyl(0.07, 0.12, new MeshPhysicalMaterial({ color: '#f4f2ee', roughness: 0.5 }), 24);
-  smallPot.position.set(shelfX + 0.6, FLOOR + 1.98 + 0.06, shelfZ); shelf.add(smallPot);
-  scene.add(shelf);
 
   // Pizarra con el mapa de un proceso.
   const boardTex = canvasTex(1024, (g, s) => {
@@ -389,39 +345,12 @@ export function createCell(canvas: HTMLCanvasElement, base: string, onReady: () 
   const print = new Mesh(new PlaneGeometry(0.62, 0.62), new MeshStandardMaterial({ map: printTex, roughness: 0.4 }));
   print.position.set(-1.2, FLOOR + 1.6, -4.062); scene.add(print);
 
-  // Segunda mesa, de espaldas a la primera, con un portátil.
-  const desk2 = new Group();
-  const d2z = D.z - 1.75;
-  rbox(D.w, 0.03, D.d, 0.008, new MeshPhysicalMaterial({ map: wood, roughness: 0.5, clearcoat: 0.3 }), D.x, D.top - 0.015, d2z, desk2);
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) rbox(0.05, D.top - FLOOR - 0.03, 0.05, 0.01, powderWhite, D.x + sx * (D.w / 2 - 0.08), (D.top + FLOOR) / 2 - 0.015, d2z + sz * (D.d / 2 - 0.1), desk2);
-  rbox(0.34, 0.012, 0.24, 0.006, darkAlu, D.x + 0.2, D.top + 0.006, d2z, desk2);
-  const lid = rbox(0.34, 0.22, 0.008, 0.006, darkAlu, D.x + 0.2, D.top + 0.115, d2z - 0.12, desk2); lid.rotation.x = -0.25;
-  const lidScreen = new Mesh(new PlaneGeometry(0.31, 0.19), new MeshStandardMaterial({ color: '#000000', emissive: new Color('#ffffff'), emissiveMap: screenTex, emissiveIntensity: 0.9 }));
-  lidScreen.position.set(D.x + 0.2, D.top + 0.115, d2z - 0.115); lidScreen.rotation.x = -0.25; lidScreen.rotation.y = Math.PI; lidScreen.position.z -= 0.006;
-  desk2.add(lidScreen);
-  desk2.rotation.y = 0; scene.add(desk2);
-  const chair2 = chair.clone(); chair2.position.set(D.x - 0.2, FLOOR, d2z - 0.85); chair2.rotation.y = Math.PI + 0.2; scene.add(chair2);
-
-  // Lámparas colgantes sobre las mesas.
-  const shadeMat = new MeshPhysicalMaterial({ color: '#f2f2f0', roughness: 0.4, side: 2 });
-  for (const z of [D.z - 0.1, d2z]) {
-    const cable = cyl(0.004, 1.2, rubber, 6); cable.position.set(D.x, FLOOR + 2.95, z); scene.add(cable);
-    const shade = shadowy(new Mesh(new CylinderGeometry(0.06, 0.22, 0.2, 40, 1, true), shadeMat));
-    shade.position.set(D.x, FLOOR + 2.3, z); scene.add(shade);
-    const bulbGlow = new Mesh(new SphereGeometry(0.045, 16, 10), new MeshStandardMaterial({ color: '#fff6e5', emissive: new Color('#fff3dc'), emissiveIntensity: 2 }));
-    bulbGlow.position.set(D.x, FLOOR + 2.24, z); scene.add(bulbGlow);
-  }
-  // Planta grande junto al ventanal.
-  const bigPot = cyl(0.22, 0.5, new MeshPhysicalMaterial({ color: '#0a1638', roughness: 0.5, clearcoat: 0.3 }), 32);
-  bigPot.position.set(-6.6, FLOOR + 0.25, -3.2); scene.add(bigPot);
-  for (let i = 0; i < 26; i++) {
-    const leaf = shadowy(new Mesh(new SphereGeometry(0.16, 16, 10), leafMat));
-    leaf.scale.set(0.55, 1.3, 0.12);
-    const a = i * 2.4, r = 0.1 + (i % 4) * 0.06;
-    leaf.position.set(-6.6 + Math.cos(a) * r, FLOOR + 0.75 + (i % 7) * 0.16, -3.2 + Math.sin(a) * r);
-    leaf.rotation.set(Math.cos(a) * 0.7, a, Math.sin(a) * 0.7);
-    scene.add(leaf);
-  }
+  // Muebles y objetos reales de Poly Haven (CC0), colocados en Blender.
+  loader0.load(`${base}/models/oficina.glb`, g => {
+    g.scene.traverse(o => { const m = o as Mesh; if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+    scene.add(g.scene);
+    dirty = true;
+  });
 
   // ---------- Cinta de rodillos ----------
   const conv = new Group();
